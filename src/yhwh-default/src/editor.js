@@ -10,6 +10,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { indentWithTab, insertTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { liveMarkdown, wikiLinks, taskMarker, taskCheckbox, toggleTask } from './live-markdown.js';
+import { liveMarkdownBlocks } from './live-markdown-blocks.js';
 import { documentImageURL, sizeImage, wikiImagePattern, wikiImageReference } from './markdown-images.js';
 import { dictionaryNote, headingID, wikiPattern, wikiReference } from '../../lib/wiki-link.mjs';
 import { highlightTree, tags } from '@lezer/highlight';
@@ -73,7 +74,11 @@ function markdownTemplate(text, filename, context) {
     forbidden.push('button', 'img', 'picture', 'video', 'audio', 'source', 'svg', 'math');
     attributes.push('id', 'name', 'class', 'autofocus', 'tabindex', 'contenteditable', 'download', 'ping', 'target');
   }
-  template.innerHTML = DOMPurify.sanitize(marked.parse(text), { FORBID_TAGS: forbidden, FORBID_ATTR: attributes, ALLOW_DATA_ATTR: context !== 'chat' });
+  if (context === 'live') {
+    forbidden.push('button');
+    attributes.push('autofocus', 'tabindex', 'contenteditable');
+  }
+  template.innerHTML = DOMPurify.sanitize(marked.parse(text), { FORBID_TAGS: forbidden, FORBID_ATTR: attributes, ALLOW_DATA_ATTR: context !== 'chat' && context !== 'live' });
   if (context === 'chat') return template;
   const ids = new Set();
   for (const heading of template.content.querySelectorAll(headingSelector)) {
@@ -85,6 +90,9 @@ function markdownTemplate(text, filename, context) {
     const src = documentImageURL(image.getAttribute('src'), filename);
     if (src) image.src = src;
     sizeImage(image);
+    const prose = image.closest('p, td, th');
+    image.classList.toggle('inline-markdown-image', !!prose &&
+      (prose.textContent.trim() !== '' || prose.querySelectorAll('img').length > 1));
   }
   return template;
 }
@@ -313,7 +321,13 @@ function languageExtensions(name, support) {
 }
 
 function presentationExtensions(file, mode, follow) {
-  if (file.language === 'markdown') return liveMarkdown(follow, mode === 'live', file);
+  if (file.language === 'markdown') {
+    const preview = mode === 'live';
+    return [liveMarkdown(follow, preview, file), preview ? liveMarkdownBlocks(
+      source => markdownTemplate(source, file.linkPath || file.path, 'live').content,
+      state => markdownProperties(state.sliceDoc(0, 8192)).length,
+    ) : []];
+  }
   return [lineNumbers(), file.language === 'plain' ? [] : foldGutter()];
 }
 

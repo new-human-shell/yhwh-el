@@ -25,12 +25,11 @@ export const wikiLinks = {
 };
 
 class Marker extends WidgetType {
-  constructor(text, type) { super(); this.text = text; this.type = type; }
-  eq(other) { return this.text === other.text && this.type === other.type; }
+  constructor(text) { super(); this.text = text; }
+  eq(other) { return this.text === other.text; }
   toDOM() {
     const span = document.createElement('span');
     span.className = 'live-marker';
-    if (this.type === 'QuoteMark') span.classList.add('live-blockquote-marker');
     span.textContent = this.text;
     return span;
   }
@@ -78,13 +77,15 @@ class TaskCheckbox extends WidgetType {
 }
 
 class EmbeddedImage extends WidgetType {
-  constructor(src, alt, length, selected) { super(); Object.assign(this, { src, alt, length, selected }); }
+  constructor(src, alt, length, selected, block) { super(); Object.assign(this, { src, alt, length, selected, block }); }
   eq(other) {
-    return this.src === other.src && this.alt === other.alt && this.length === other.length && this.selected === other.selected;
+    return this.src === other.src && this.alt === other.alt && this.length === other.length
+      && this.selected === other.selected && this.block === other.block;
   }
   toDOM(view) {
     const image = document.createElement('img');
     image.className = 'live-image';
+    image.classList.toggle('live-image-block', this.block);
     image.dataset.imageLength = this.length;
     image.toggleAttribute('data-image-selected', this.selected);
     image.alt = this.alt;
@@ -135,6 +136,21 @@ const decorateLine = (ranges, className, from) =>
   ranges.push(Decoration.line({ class: className }).range(from));
 const containsSelection = (state, from, to) =>
   state.selection.ranges.some(range => range.from <= to && range.to >= from);
+const blankLine = /^[ \t]*$/;
+
+function* visibleLines(view, from, to) {
+  const { doc } = view.state;
+  let previousLine = 0;
+  for (const visible of view.visibleRanges) {
+    if (visible.to < from || visible.from > to) continue;
+    const first = doc.lineAt(Math.max(visible.from, from)).number;
+    const last = doc.lineAt(Math.min(visible.to, to)).number;
+    for (let number = Math.max(previousLine + 1, first); number <= last; number++) {
+      previousLine = number;
+      yield doc.line(number);
+    }
+  }
+}
 
 export function linkAt(state, position) {
   for (const side of [-1, 1]) {
@@ -171,7 +187,10 @@ function decorations(view, preview, file) {
   const { state } = view, ranges = [];
   const slice = (from, to) => state.sliceDoc(from, to);
   const hide = (from, to) => { if (from < to) ranges.push(hidden.range(from, to)); };
+  const lineSelected = line => containsSelection(state, line.from, line.to);
   const visited = new Set();
+  const quoteLines = new Map();
+  const literalLines = new Set();
   const tree = syntaxTree(state);
   for (const visible of view.visibleRanges) tree.iterate({
     from: visible.from, to: visible.to,
@@ -185,6 +204,8 @@ function decorations(view, preview, file) {
         if (link) ranges.push(mark('source-link', { 'data-live-link': link.href, 'data-wiki': String(!!link.wiki) }).range(from, to));
         return;
       }
+      // A top-level table is rendered by the block widget or shown as editable source.
+      if (name === 'Table' && node.parent?.name === 'Document') return false;
       if (name === 'Image' || name === 'WikiImage') {
         const editing = state.selection.ranges.some(range => (from < range.from && range.from < to)
           || (from < range.to && range.to < to));
@@ -193,7 +214,11 @@ function decorations(view, preview, file) {
           const src = image && documentImageURL(image.source, file.linkPath || file.path);
           if (src) {
             const selected = state.selection.ranges.some(range => range.from === from && range.to === to);
-            ranges.push(Decoration.replace({ widget: new EmbeddedImage(src, image.alt, to - from, selected) }).range(from, to));
+            const link = node.parent?.name === 'Link' && linkParts(state, node.parent);
+            const element = link?.start === from && link.end === to ? node.parent : node;
+            const paragraph = element.parent;
+            const block = paragraph?.name === 'Paragraph' && paragraph.from === element.from && paragraph.to === element.to;
+            ranges.push(Decoration.replace({ widget: new EmbeddedImage(src, image.alt, to - from, selected, block) }).range(from, to));
           }
         }
         return false;
@@ -210,11 +235,23 @@ function decorations(view, preview, file) {
           const spaces = state.sliceDoc(token.to, markerLine.to).match(/^[ \t]*/)[0].length;
           hide(token.from, token.to + spaces);
         }
-      } else if (name === 'QuoteMark' || name === 'ListMark') {
+      } else if (name === 'HorizontalRule') {
         const line = state.doc.lineAt(from);
-        if (name === 'QuoteMark') decorateLine(ranges, 'live-quote', line.from);
-        if (!containsSelection(state, line.from, line.to)) {
-          const task = name === 'ListMark' && taskMarker(node.parent, slice);
+        const editing = lineSelected(line);
+        if (!editing) hide(from, to);
+        decorateLine(ranges, editing ? 'live-rule live-rule-editing' : 'live-rule', line.from);
+      } else if (name === 'Blockquote') {
+        for (const line of visibleLines(view, from, to)) {
+          quoteLines.set(line.from, (quoteLines.get(line.from) || 0) + 1);
+        }
+      } else if (name === 'QuoteMark') {
+        if (!lineSelected(state.doc.lineAt(from))) {
+          const space = slice(to, to + 1);
+          hide(from, to + (space === ' ' || space === '\t' ? 1 : 0));
+        }
+      } else if (name === 'ListMark') {
+        if (!lineSelected(state.doc.lineAt(from))) {
+          const task = taskMarker(node.parent, slice);
           if (task) {
             const widget = new TaskCheckbox(task.from - from, task.checked);
             const space = slice(task.from + 3, task.from + 4);
@@ -222,15 +259,30 @@ function decorations(view, preview, file) {
             return;
           }
           const value = slice(from, to);
-          const glyph = name === 'QuoteMark' ? '▎' : /\d/.test(value) ? value : '•';
-          ranges.push(Decoration.replace({ widget: new Marker(glyph, name) }).range(from, to));
+          const glyph = /\d/.test(value) ? value : '•';
+          ranges.push(Decoration.replace({ widget: new Marker(glyph) }).range(from, to));
         }
       } else if (name === 'FencedCode') {
-        for (let line = state.doc.lineAt(Math.max(from, visible.from)); line.from < Math.min(to, visible.to); line = state.doc.line(line.number + 1)) {
-          const edge = line.from <= from ? ' live-fence-start' : line.to >= to ? ' live-fence-end' : '';
-          decorateLine(ranges, 'live-fence' + edge, line.from);
-          if (line.number === state.doc.lines) break;
+        const [open, close] = node.getChildren('CodeMark');
+        const start = state.doc.lineAt(from).number;
+        const end = state.doc.lineAt(to).number;
+        for (const line of visibleLines(view, from, to)) {
+          literalLines.add(line.from);
+          const first = line.number === start;
+          const last = line.number === end;
+          const delimiter = first ? open : last ? close : null;
+          let classes = 'live-fence';
+          if (first) classes += ' live-fence-start';
+          if (last) classes += ' live-fence-end';
+          if (delimiter) {
+            classes += ' live-fence-boundary';
+            if (lineSelected(line)) classes += ' live-fence-editing';
+            else hide(delimiter.from, line.to);
+          }
+          decorateLine(ranges, classes, line.from);
         }
+      } else if (name === 'CodeBlock' || name === 'HTMLBlock') {
+        for (const line of visibleLines(view, from, to)) literalLines.add(line.from);
       }
       const link = linkParts(state, node);
       if (link) {
@@ -245,6 +297,17 @@ function decorations(view, preview, file) {
       }
     },
   });
+  if (preview) for (const line of visibleLines(view, 0, state.doc.length)) {
+    const depth = quoteLines.get(line.from);
+    if (depth) {
+      const nesting = depth > 1 ? ' live-quote-nested' : '';
+      const editing = lineSelected(line) ? ' live-quote-editing' : '';
+      decorateLine(ranges, 'live-quote' + nesting + editing, line.from);
+    } else if (!literalLines.has(line.from) && blankLine.test(line.text) && !lineSelected(line)) {
+      const redundant = line.number === 1 || blankLine.test(state.doc.line(line.number - 1).text);
+      decorateLine(ranges, redundant ? 'live-gap live-gap-extra' : 'live-gap', line.from);
+    }
+  }
   return Decoration.set(ranges, true);
 }
 

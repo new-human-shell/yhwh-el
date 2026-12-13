@@ -4,6 +4,106 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { _electron: electron } = require('playwright');
+const { output } = require('../../lib/paths.cjs');
+
+async function checkLamb({ page, content, open, mode, run, temp, documentation }) {
+  const lamb = path.join(documentation, 'advanced/religion/for/beginners/dudetheyreontome/On the Lamb.md');
+  const source = (await fs.readFile(lamb, 'utf8')).replace(/\r\n/g, '\n');
+  const videoMarkup = source.split('\n').find(line => line.startsWith('<video'));
+  const videoURL = new URL(videoMarkup.match(/\bsrc="([^"]+)"/)[1]);
+  const clip = await fs.readFile(path.join(__dirname, '../../test/fixtures/preview-landscape.webm'));
+  await page.route(new URL('/**', videoURL).href, route => route.request().url() === videoURL.href
+    ? route.fulfill({ contentType: 'video/webm', body: clip }) : route.abort());
+
+  const reading = page.locator('.reading-view:visible');
+  const liveVideo = content.locator('video[controls]').first();
+  const readingVideo = reading.locator('video[controls]').first();
+  const quoted = /I saw the lamb\./;
+  const firstCommand = /echo 山三/;
+  const style = (locator, ...properties) => locator.evaluate((el, properties) =>
+    properties.map(property => getComputedStyle(el).getPropertyValue(property)), properties);
+  const quoteStyle = locator => style(locator, 'color', 'border-left-color', 'border-left-style', 'border-left-width');
+  const ruleStyle = locator => style(locator, 'border-top-color', 'border-top-style', 'border-top-width');
+  const fenceStyle = locator => style(locator, 'background-color', 'font-family');
+  const mediaSize = locator => style(locator, 'width', 'height');
+  const readyVideo = async locator => page.waitForFunction(video => video.readyState === 4, await locator.elementHandle());
+  const artifacts = output('default', 'screenshots');
+  await fs.mkdir(artifacts, { recursive: true });
+
+  await open(lamb);
+  assert.equal(await mode(), 'live');
+  await readyVideo(liveVideo);
+  const rule = content.locator('.live-rule').first();
+  assert.equal(await rule.isVisible(), true);
+  assert.doesNotMatch(await rule.textContent(), /---/);
+  const liveQuote = content.locator('.live-quote').filter({ hasText: quoted }).first();
+  const liveFence = content.locator('.live-fence').filter({ hasText: firstCommand }).first();
+  const liveStyles = await Promise.all([quoteStyle(liveQuote), ruleStyle(rule), fenceStyle(liveFence), mediaSize(liveVideo)]);
+  assert.doesNotMatch(await content.innerText(), /<video|```sh/);
+  assert.equal(await liveVideo.getAttribute('style'), null);
+  await page.screenshot({ path: path.join(artifacts, 'on-the-lamb-live-preview.png') });
+
+  await run('reading-view');
+  assert.equal(await mode(), 'reading');
+  await readyVideo(readingVideo);
+  const readingStyles = await Promise.all([
+    quoteStyle(reading.locator('blockquote').filter({ hasText: quoted }).first()),
+    ruleStyle(reading.locator('hr').first()),
+    fenceStyle(reading.locator('pre').first()),
+    mediaSize(readingVideo),
+  ]);
+  assert.deepEqual(liveStyles, readingStyles);
+  assert.equal(await reading.locator('hr').first().isVisible(), true);
+  await page.screenshot({ path: path.join(artifacts, 'on-the-lamb-reading.png') });
+
+  await run('markdown-source');
+  assert.equal(await mode(), 'source');
+  assert.equal(await content.locator('video').count(), 0);
+  assert.match(await content.innerText(), /> _I saw the lamb\._[\s\S]+---[\s\S]+<video[\s\S]+```sh/);
+  assert.equal(await page.evaluate(() => window.YHWH.getEditor().state.doc.toString()), source);
+  assert.equal(await page.evaluate(() => window.YHWH.active().dirty), false);
+  await run('markdown-source');
+  for (const [markup, selector] of [['---', '.live-rule-editing'], ['```sh', '.live-fence-editing']]) {
+    await page.evaluate(markup => {
+      const editor = window.YHWH.getEditor();
+      const start = editor.state.doc.toString().indexOf(markup);
+      editor.dispatch({ selection: { anchor: start + 1 } });
+    }, markup);
+    assert.equal(await content.locator(selector).first().textContent(), markup);
+  }
+
+  // Keep the authored note untouched while exercising an actual change transaction.
+  const editableLamb = path.join(temp, 'On the Lamb.md');
+  await fs.writeFile(editableLamb, source.slice(0, source.indexOf('## Scene 2')));
+  await open(editableLamb);
+  await readyVideo(liveVideo);
+  await liveVideo.click({ position: { x: 40, y: 30 } });
+  assert.equal(await liveVideo.evaluate(video => video === document.activeElement), true);
+  await liveVideo.evaluate(video => { video.pause(); video.muted = true; });
+  await liveVideo.press('Space');
+  const previousVideo = await liveVideo.elementHandle();
+  await page.waitForFunction(video => video.currentTime >= 0.15, previousVideo);
+  const playbackTime = await previousVideo.evaluate(video => video.currentTime);
+  await page.evaluate(() => {
+    const view = window.YHWH.getEditor();
+    const end = view.state.doc.length;
+    view.dispatch({ changes: { from: end, insert: '\nA nearby edit.\n' }, selection: { anchor: end } });
+  });
+  assert.equal(await liveVideo.evaluate((video, previous) => video === previous, previousVideo), true);
+  const updatedTime = await liveVideo.evaluate(video => video.currentTime);
+  assert.ok(updatedTime >= playbackTime - 0.05,
+    `Playback should not restart after an unrelated edit (${playbackTime} → ${updatedTime})`);
+  await previousVideo.evaluate(video => video.pause());
+  await previousVideo.dispose();
+
+  await liveVideo.click({ modifiers: ['Alt'], position: { x: 40, y: 30 } });
+  await liveVideo.waitFor({ state: 'hidden' });
+  await content.getByText(videoMarkup, { exact: true }).waitFor();
+  assert.equal(await mode(), 'live');
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End');
+  await liveVideo.waitFor();
+  console.log('✓ On the Lamb in Live Preview and Reading, editable Source, and native video controls');
+}
 
 async function main() {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'yhwh-markdown-images-'));
@@ -115,6 +215,7 @@ async function main() {
     await readingImage.click();
     await checkPreview(readingImage);
     console.log('✓ first-line images, sized wiki embeds, image editing and previews, and the On The Lamb trail');
+    await checkLamb({ page, content, open, mode, run, temp, documentation: path.dirname(target) });
   } finally {
     if (app) {
       await app.evaluate(({ app }) => app.exit()).catch(() => {});

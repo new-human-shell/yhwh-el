@@ -241,7 +241,7 @@ function panePath(tab, target) {
   const origin = target && panes.find(pane => pane.root.contains(target));
   return [...new Set([origin, ...tab.focusPath.map(name => panes.find(pane => pane.name === name)), ...panes].filter(Boolean))];
 }
-const inlineVideo = target => target?.closest?.('.reading-view video, .workspace-focus-view video');
+const inlineVideo = target => target?.closest?.('.reading-view video, .workspace-focus-view video, .live-media-block video');
 const focusedPane = (tab, target) => panePath(tab, target).find(pane => pane.root.contains(target));
 function bindingFor(config, combo, context) {
   return workspaceBinding(config, combo, context, {

@@ -25,3 +25,12 @@ reveals the markup for editing, and clicking a selected image opens the
 preview dialog. In Source, show the original markup throughout. Run
 `node src/tools/default/headless.cjs src/yhwh-default/test/markdown-images-ui.cjs`
 after building to exercise the On The Lamb trail and first-line embeds.
+
+## Markdown Live Preview
+
+Use Reading as the visual reference. Keep the document editable in place
+and reveal the relevant syntax at the caret or on an explicit edit gesture.
+Use the reading renderer's sanitized HTML for standalone media and tables.
+Keep native media controls interactive and retain their playback on edits
+elsewhere. Fences, rules, and quotes keep their source in the editor; hide
+their inactive delimiters and use the same typography and margins as Reading.
