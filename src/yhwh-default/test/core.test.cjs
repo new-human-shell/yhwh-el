@@ -136,7 +136,7 @@ async function rc(directory, text) { await fs.mkdir(directory, { recursive: true
     ({ name: name.split('/').at(-1), path: '/dict/' + name, directory: false }));
   const folders = ['sub', 'child'].map(name => ({ name, path: '/dict/' + name, directory: true }));
   const files = [...entries, ...folders];
-  const resolve = name => resolveLocalLink({ name, directory: '/dict/sub', root: '/dict', wiki: true,
+  const resolve = (name, wiki = true) => resolveLocalLink({ name, directory: '/dict/sub', root: '/dict', wiki,
     stat: async path => {
       const chosen = files.find(item => item.path === path);
       if (!chosen) throw new Error('ENOENT');
@@ -146,6 +146,8 @@ async function rc(directory, text) { await fs.mkdir(directory, { recursive: true
   });
   assert.equal((await resolve('less')).path, '/dict/less');
   assert.equal((await resolve('closest')).path, '/dict/sub/closest.md');
+  assert.equal((await resolve('closest', false)).path, '/dict/sub/closest.md');
+  assert.equal((await resolve('/less', false)).path, '/dict/less');
   assert.equal((await resolve('/_3c')).path, '/dict/_3c');
   assert.equal((await resolve('other')).path, '/dict/child/other.md');
   await assert.rejects(() => resolve('../../other'), /leaves this folder view/);

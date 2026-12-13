@@ -7,7 +7,7 @@ import { loadTerminalImages } from './terminal-images.js';
 import { createTerminalGlass } from './terminal-glass.js';
 import { cursorCharLeft, cursorCharRight, cursorLineDown, cursorLineUp } from '@codemirror/commands';
 import '@xterm/xterm/css/xterm.css';
-import { createEditor, loadEditorLanguage, setLanguage, setEditorMode, formatText, renderDictionary, renderMarkdown, renderReadingMarkdown, applyDocumentStyle, highlightMarkdownBlocks, sectionTarget } from './editor.js';
+import { createEditor, loadEditorLanguage, setLanguage, setEditorMode, formatText, renderDictionary, renderMarkdown, renderReadingMarkdown, applyDocumentStyle, highlightMarkdownBlocks, sectionTarget, jumpToEditorHeading } from './editor.js';
 import { languageLabel, fileExtension } from '../../lib/editor-language.mjs';
 import { mountLanguagePicker } from './language-picker.js';
 import { linkAt } from './live-markdown.js';
@@ -2171,6 +2171,10 @@ async function remapMovedTabs(items, rename = false) {
       if (updated.content === tab.file.content) tab.file.modified = updated.modified;
       tab.file.mime = updated.mime;
       if (tab.editor) await changeDocumentLanguage(tab, tab.file.languageSelection, updated.language);
+      if (tab.editor && tab.file.language === 'markdown') {
+        if (tab.file.mode === 'reading') renderReading(tab, tab.document.querySelector('.reading-view'));
+        else setEditorMode(tab.editor, tab.file, tab.file.mode, followLink);
+      }
     } catch (error) {
       if (!rename) throw error;
       notice(error.message);
@@ -2516,7 +2520,7 @@ async function changeDocumentLanguage(tab, selection, detected) {
   file.language = name;
   tab.document.dataset.language = name;
   applyDocumentStyle(tab.document, name === 'markdown' ? editor.state.doc.toString() : '');
-  setLanguage(editor, name, mode, followLink, support);
+  setLanguage(editor, file, mode, followLink, support);
   changeMarkdownMode(tab, mode, false);
 }
 
@@ -2594,7 +2598,7 @@ function changeMarkdownMode(tab, mode, reconfigure = true) {
     reading.scrollTop = ratio * (reading.scrollHeight - reading.clientHeight);
   } else {
     tab.markdownEditMode = tab.file.language === 'markdown' ? mode : tab.markdownEditMode;
-    if (reconfigure) setEditorMode(tab.editor, tab.file.language, mode, followLink);
+    if (reconfigure) setEditorMode(tab.editor, tab.file, mode, followLink);
     reading.hidden = true;
   }
   editor.hidden = mode === 'reading';
@@ -3955,6 +3959,9 @@ async function openRequest(opening) {
 function followLink({ href, wiki, newTab: separateTab, anchor }) {
   const tab = active();
   if (!href || !tab) return;
+  const sourceFile = tab.file;
+  const sourceMode = anchor?.closest('.reading-view') ? 'reading'
+    : (!anchor || anchor.closest('.cm-content')) ? sourceFile?.mode : undefined;
   const follow = async () => {
     if (/^(https?:|mailto:)/i.test(href)) { await call('external', href); return; }
     if (/^[a-z][\w+.-]*:/i.test(href) && !/^[a-z]:[/\\]/i.test(href)) return;
@@ -3965,44 +3972,59 @@ function followLink({ href, wiki, newTab: separateTab, anchor }) {
     const heading = hash < 0 ? '' : href.slice(hash + 1);
     const chatDirectory = anchor?.closest('.conversation-log') && tab.chatThread?.directory;
     const root = tab.worldName === 'folder' && !chatDirectory ? tab.worldRoot : null;
+    const duplicate = !name && heading && separateTab && sourceMode && sourceFile;
     let destination = tab;
+    let info;
     if (name) {
-      const directory = chatDirectory || (tab.file ? parent(root ? tab.file.path : tab.file.linkPath || tab.file.path) : tab.cwd);
+      const directory = chatDirectory || (sourceFile ? parent(root ? sourceFile.path : sourceFile.linkPath || sourceFile.path) : tab.cwd);
       const request = {
         name, directory, root, wiki, windows: boot.platform === 'win32',
         stat: filename => call('path:stat', filename), list: folder => call('directory:list', tab.id, folder),
       };
-      const info = await resolveLocalLink(request).catch(error => {
+      info = await resolveLocalLink(request).catch(error => {
         const decoded = decode(name);
         if (wiki && decoded !== name && error.message.startsWith('Link target not found:')) {
           return resolveLocalLink({ ...request, name: decoded });
         }
         throw error;
       });
-      if (active() !== tab) return;
+    } else if (duplicate) {
+      info = { path: sourceFile.path, directory: false };
+    }
+    if (info) {
+      if (active() !== tab || tab.file !== sourceFile) return;
       if (separateTab) {
         destination = root ? await openFolderView(root) : await newTab(info.directory ? info.path : parent(info.path));
       }
       if (info.directory) { await navigateFiles(info.path, destination); return; }
-      const readNext = !!anchor?.closest('.reading-view');
-      if (!await openFile(info.path, destination)) return;
-      if (readNext && active() === destination && destination.file?.language === 'markdown') readingView();
+      if (!await openFile(info.path, destination) || destination.file?.path !== info.path) return;
+      if (!separateTab && sourceMode && destination.editor && destination.file.language === 'markdown'
+          && destination.file.mode !== sourceMode) changeMarkdownMode(destination, sourceMode);
     }
     if (heading && active() === destination && (name || !chatDirectory)) {
-      const mail = anchor?.closest('.mail-message');
-      if (!mail) readingView();
-      const container = mail || destination.document.querySelector('.reading-view');
-      if (!container) return;
+      const mail = !name && anchor?.closest('.mail-message');
+      if (!mail && destination.file?.language !== 'markdown') return;
       const headings = wiki ? heading.split('#').map(decode) : [decode(heading)];
-      const target = sectionTarget(container, headings);
-      if (!target) { notice(`Heading not found: ${headings.at(-1)}`); return; }
-      target.scrollIntoView({ block: 'start' });
+      if (mail || destination.file.mode === 'reading') {
+        const container = mail || destination.document.querySelector('.reading-view');
+        const target = container && sectionTarget(container, headings);
+        if (target) { target.scrollIntoView({ block: 'start' }); return; }
+      } else if (destination.editor && jumpToEditorHeading(destination.editor, headings)) return;
+      notice(`Heading not found: ${headings.at(-1)}`);
     }
   };
   return follow().catch(error => notice(error.message));
 }
 const linkSelector = '[data-url], a[href]';
 const middleLinkSelector = `${linkSelector}, .cm-content [data-live-link]`;
+function previewMarkdownImage(image) {
+  if (!image.naturalWidth) return;
+  const dialog = modal(image.alt || 'Image', '<img class="markdown-image-preview" alt="">');
+  const preview = dialog.querySelector('.markdown-image-preview');
+  preview.src = image.currentSrc;
+  preview.alt = image.alt;
+}
+document.addEventListener('yhwh:preview-image', event => previewMarkdownImage(event.target));
 function followLinkElement(link, newTab) {
   if (link.hasAttribute('data-url')) return call('external', link.dataset.url).catch(error => notice(error.message));
   return followLink({
@@ -4057,6 +4079,7 @@ document.addEventListener('click', event => {
     }
     return;
   }
+  if (event.target.matches('.reading-view img')) { previewMarkdownImage(event.target); return; }
   const button = event.target.closest('[data-command]'); if (button) { run(button.dataset.command); return; }
   const tab = event.target.closest(':is(#tabs, #binnamon-tabs) [data-tab-id]');
   if (!tab) return;

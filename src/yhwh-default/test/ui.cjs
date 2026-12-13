@@ -77,7 +77,11 @@ createInterface({ input: socket }).on('line', line => {
   ].join('\n');
   await fs.writeFile(path.join(directory, 'editor-fixture.md'), editorFixture);
   await fs.writeFile(path.join(directory, 'Makefile'), 'CC := cc\n.PHONY: all\nall: main.c\n\t@echo "$(CC)"\n');
-  await fs.writeFile(path.join(directory, 'links.md'), '# Links\n\n[Open a note](notes.md)\n\n[Open the web](https://thedynamiclinker.com)\n\n[[notes|Wiki note]]\n\n[Read text](boop)\n');
+  await fs.writeFile(path.join(directory, 'links.md'), [
+    '# Links', '[Open a note](notes.md)', '[Open the web](https://thedynamiclinker.com)',
+    '[[notes|Wiki note]]', '[[notes#Things to make|Jump to a heading]]',
+    '[In this note](#section-in-links)', '[Read text](boop)', '## Section in links', '',
+  ].join('\n\n'));
   await fs.writeFile(path.join(directory, '.hidden'), 'hidden');
   await fs.writeFile(path.join(config, 'theme.css'), '.statusbar { border-top-color: rgb(90, 70, 120); }');
   await fs.writeFile(path.join(config, 'rc'), "/\n    stylesheet='theme.css'\n", { mode: 0o600 });
@@ -729,43 +733,99 @@ process.stdin.on('data', chunk => {
     assert.equal(await page.evaluate(() => window.YHWH.active().file.mode), 'live');
     assert.equal(await page.evaluate(() => window.YHWH.active().editor.state.doc.toString()), documentBeforeLinks);
     await app.evaluate(({ shell }) => { globalThis.openedLinks = []; shell.openExternal = async url => { globalThis.openedLinks.push(url); }; });
-    await open(path.join(directory, 'links.md'));
-    const liveWeb = page.locator('.cm-content [data-live-link]').filter({ hasText: /^Open the web$/ });
-    await liveWeb.click();
-    assert.equal(await page.evaluate(() => window.YHWH.active().file.name), 'links.md');
+    const linkFile = path.join(directory, 'links.md');
+    const link = href => page.locator(`.cm-content:visible [data-live-link="${href}"], .reading-view:visible a[href="${href}"]`);
+    const tabID = () => page.evaluate(() => window.YHWH.active().id);
+    const linkedFile = (name, mode, id, newTab = false) => page.waitForFunction(({ name, mode, id, newTab }) => {
+      const tab = window.YHWH.active();
+      return tab.file?.name === name && tab.file.mode === mode && (tab.id !== id) === newTab && !!tab.editor;
+    }, { name, mode, id, newTab });
+    const caretLine = text => page.waitForFunction(text => {
+      const { state } = window.YHWH.active().editor;
+      return state.doc.lineAt(state.selection.main.head).text === text;
+    }, text);
+    const closeLinkedTab = async id => {
+      assert.equal(await page.evaluate(id => window.YHWH.tabs.find(tab => tab.id === id).file.name, id), 'links.md');
+      await run('close-tab');
+      await page.waitForFunction(id => window.YHWH.active().id === id, id);
+    };
+    const modifier = process.platform === 'darwin' ? 'Meta' : 'Control';
+    const web = 'https://thedynamiclinker.com';
+    await open(linkFile);
+    const linkTab = await tabID();
+    const beforeSelection = await page.evaluate(() => window.YHWH.active().editor.state.doc.toString());
+    await link(web).click({ modifiers: ['Alt'] });
+    await caretLine(`[Open the web](${web})`);
+    assert.equal(await link(web).evaluate(element => element.classList.contains('source-link')), true);
+    await link(web).click();
     assert.deepEqual(await app.evaluate(() => globalThis.openedLinks), []);
-    await liveWeb.click({ modifiers: ['Control'] });
-    await page.waitForFunction(() => document.activeElement.classList.contains('cm-content'));
-    const beforeMiddleClick = await page.evaluate(() => window.YHWH.active().editor.state.doc.toString());
+    await page.keyboard.press('Control+Home');
+    const { x, y, width, height } = await link(web).boundingBox();
+    await page.mouse.move(x + 5, y + height / 2);
+    await page.mouse.down();
+    await page.mouse.move(x + width - 5, y + height / 2, { steps: 8 });
+    await page.mouse.up();
+    await page.waitForFunction(() => !window.YHWH.active().editor.state.selection.main.empty);
+    assert.deepEqual(await app.evaluate(() => globalThis.openedLinks), []);
+    await page.keyboard.press('Control+Home');
+    await link(web).click({ modifiers: ['Shift'] });
+    await page.waitForFunction(() => !window.YHWH.active().editor.state.selection.main.empty);
+    assert.deepEqual(await app.evaluate(() => globalThis.openedLinks), []);
+    await page.keyboard.press('Control+Home');
     if (process.platform === 'linux')
       await app.evaluate(({ clipboard }) => clipboard.writeText('Primary selection fixture', 'selection'));
-    await liveWeb.click({ button: 'middle' });
-    assert.equal(await page.evaluate(() => window.YHWH.active().editor.state.doc.toString()), beforeMiddleClick);
-    const web = 'https://thedynamiclinker.com/';
-    assert.deepEqual(await app.evaluate(() => globalThis.openedLinks), [web, web]);
-    await run('view-mode');
-    const externalLink = page.locator('.reading-view a').filter({ hasText: 'Open the web' });
-    await externalLink.click();
-    await externalLink.click({ button: 'middle' });
-    assert.deepEqual(await app.evaluate(() => globalThis.openedLinks), [web, web, web, web]);
-    assert.equal(await page.evaluate(() => window.YHWH.active().file.mode), 'reading');
-    assert.equal(await page.evaluate(() => window.YHWH.active().dirty), false);
-    const linkTab = await page.evaluate(() => window.YHWH.active().id);
-    await page.locator('.reading-view a').filter({ hasText: 'Wiki note' }).click({ button: 'middle' });
-    await page.waitForFunction(id => window.YHWH.active().id !== id && window.YHWH.active().file?.name === 'notes.md', linkTab);
-    assert.equal(await page.evaluate(id => window.YHWH.tabs.find(tab => tab.id === id).file.name, linkTab), 'links.md');
-    await run('close-tab');
-    await page.waitForFunction(id => window.YHWH.active().id === id, linkTab);
-    await page.locator('.reading-view a').filter({ hasText: 'Open a note' }).click();
-    await page.waitForFunction(() => window.YHWH.active().file.name === 'notes.md');
-    await open(path.join(directory, 'links.md')); await run('view-mode');
-    await page.locator('.reading-view a').filter({ hasText: 'Wiki note' }).click();
-    await page.waitForFunction(() => window.YHWH.active().file.name === 'notes.md');
-    await open(path.join(directory, 'links.md')); await page.keyboard.press('Control+r');
-    await page.locator('.reading-view a').filter({ hasText: 'Read text' }).click();
+    await link(web).click({ button: 'middle' });
+    assert.equal(await page.evaluate(() => window.YHWH.active().editor.state.doc.toString()), beforeSelection);
+    assert.deepEqual(await app.evaluate(() => globalThis.openedLinks), [web + '/']);
+
+    await link('#section-in-links').click({ modifiers: [modifier] });
+    await linkedFile('links.md', 'live', linkTab, true);
+    await caretLine('## Section in links');
+    await closeLinkedTab(linkTab);
+
+    for (const mode of ['live', 'source', 'reading']) {
+      await open(linkFile);
+      const source = mode === 'source';
+      if (source) {
+        await run('markdown-source');
+        await link('notes.md').click();
+        await caretLine('[Open a note](notes.md)');
+        await page.keyboard.insertText('!');
+        assert.notEqual(await page.evaluate(() => window.YHWH.active().editor.state.doc.toString()), beforeSelection);
+        await page.keyboard.press(`${modifier}+z`);
+        assert.equal(await page.evaluate(() => window.YHWH.active().editor.state.doc.toString()), beforeSelection);
+      }
+      if (mode === 'reading') await run('reading-view');
+      const here = source ? { modifiers: [modifier] } : {};
+      const webOpens = await app.evaluate(() => globalThis.openedLinks.length);
+      await link(web).click(here);
+      assert.equal(await tabID(), linkTab);
+      const openedLinks = await app.evaluate(() => globalThis.openedLinks);
+      assert.equal(openedLinks.length, webOpens + 1);
+      assert.equal(openedLinks.at(-1), web + '/');
+      await link('notes').click({ modifiers: source ? [modifier, 'Shift'] : [modifier] });
+      await linkedFile('notes.md', 'live', linkTab, true);
+      await closeLinkedTab(linkTab);
+
+      if (mode === 'reading') {
+        await link('notes').click({ button: 'middle' });
+        await linkedFile('notes.md', 'live', linkTab, true);
+        await closeLinkedTab(linkTab);
+      }
+      await link('notes.md').click(here);
+      await linkedFile('notes.md', mode, linkTab);
+      await open(linkFile);
+      if (mode === 'reading') await run('reading-view');
+      await link('notes#Things to make').click(here);
+      await linkedFile('notes.md', mode, linkTab);
+      if (mode !== 'reading') await caretLine('## Things to make');
+      if (source) await run('markdown-source');
+    }
+    await open(linkFile); await run('reading-view');
+    await link('boop').click();
     await page.waitForFunction(() => window.YHWH.active().file.name === 'boop');
     await open(path.join(directory, 'notes.md'));
-    console.log('✓ Ctrl+R toggles source/preview without buffer changes; web, local and wiki links open on click');
+    console.log('✓ Markdown links follow by view, preserve destination mode, and leave text editable');
     await page.locator('.cm-content:visible').click(); await page.keyboard.press('Control+End'); await page.keyboard.insertText('\nSaved from the editor.\n');
     await page.keyboard.press('Control+s'); await page.waitForFunction(() => !window.YHWH.active().dirty);
     assert.match(await fs.readFile(path.join(directory, 'notes.md'), 'utf8'), /Saved from the editor/);

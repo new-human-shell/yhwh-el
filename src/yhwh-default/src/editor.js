@@ -10,6 +10,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { indentWithTab, insertTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { liveMarkdown, wikiLinks, taskMarker, taskCheckbox, toggleTask } from './live-markdown.js';
+import { documentImageURL, sizeImage, wikiImagePattern, wikiImageReference } from './markdown-images.js';
 import { dictionaryNote, headingID, wikiPattern, wikiReference } from '../../lib/wiki-link.mjs';
 import { highlightTree, tags } from '@lezer/highlight';
 import { marked } from 'marked';
@@ -18,11 +19,28 @@ import './editor.css';
 
 const escapeAttribute = value => value.replace(/[&<>"']/g, char => `&#${char.charCodeAt(0)};`);
 const wikiAnchor = token => `<a class="internal-link" href="${escapeAttribute(token.href)}">${escapeAttribute(token.label)}</a>`;
+const headingSelector = 'h1,h2,h3,h4,h5,h6';
+function uniqueHeadingID(text, ids) {
+  const base = headingID(text);
+  if (!base) return '';
+  let id = base;
+  for (let index = 1; ids.has(id); index++) id = `${base}-${index}`;
+  ids.add(id);
+  return id;
+}
 marked.use({ renderer: {
   checkbox({ checked }) {
     return `<span class="reading-task" role="checkbox" aria-disabled="true" aria-checked="${checked}">${checked ? '☑' : '☐'}</span> `;
   },
 }, extensions: [{
+  name: 'wikiimage', level: 'inline', start: text => text.indexOf('![['),
+  tokenizer(text) {
+    const match = wikiImagePattern.exec(text);
+    const image = match && wikiImageReference(match[1]);
+    if (image) return { type: 'wikiimage', raw: match[0], ...image };
+  },
+  renderer: image => `<img src="${escapeAttribute(image.href)}" alt="${escapeAttribute(image.label)}">`,
+}, {
   name: 'wikilink', level: 'inline', start: text => text.indexOf('[['),
   tokenizer(text) {
     const match = wikiPattern.exec(text);
@@ -58,20 +76,15 @@ function markdownTemplate(text, filename, context) {
   template.innerHTML = DOMPurify.sanitize(marked.parse(text), { FORBID_TAGS: forbidden, FORBID_ATTR: attributes, ALLOW_DATA_ATTR: context !== 'chat' });
   if (context === 'chat') return template;
   const ids = new Set();
-  for (const heading of template.content.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
-    const base = headingID(heading.textContent);
-    let id = base, index = 1;
-    while (ids.has(id)) id = base + '-' + index++;
-    if (id) { heading.id = id; ids.add(id); }
+  for (const heading of template.content.querySelectorAll(headingSelector)) {
+    const id = uniqueHeadingID(heading.textContent, ids);
+    if (id) heading.id = id;
   }
   for (const video of template.content.querySelectorAll('video')) video.tabIndex = 0;
-  if (filename) {
-    const normalized = filename.replace(/\\/g, '/');
-    const base = window.yhwh?.fileURL?.(normalized) || `file://${normalized.startsWith('/') ? '' : '/'}${encodeURI(normalized).replace(/#/g, '%23').replace(/\?/g, '%3F')}`;
-    for (const image of template.content.querySelectorAll('img[src]')) {
-      const source = image.getAttribute('src');
-      if (!/^[a-z][\w+.-]*:/i.test(source)) image.src = new URL(source, base).href;
-    }
+  for (const image of template.content.querySelectorAll('img[src]')) {
+    const src = documentImageURL(image.getAttribute('src'), filename);
+    if (src) image.src = src;
+    sizeImage(image);
   }
   return template;
 }
@@ -144,16 +157,63 @@ export function sectionTarget(container, fragments) {
     }
     return null;
   }
+  const headings = [...container.querySelectorAll(headingSelector)].map(heading => ({
+    level: Number(heading.tagName[1]), name: headingID(heading.textContent), target: heading,
+  }));
+  return nestedHeadingTarget(headings, fragments);
+}
+
+function nestedHeadingTarget(headings, fragments) {
   const path = fragments.map(headingID);
   const parents = [];
-  for (const heading of container.querySelectorAll('h1,h2,h3,h4,h5,h6')) {
-    const level = Number(heading.tagName[1]);
-    while (parents.length && parents.at(-1).level >= level) parents.pop();
-    parents.push({ name: headingID(heading.textContent), level });
+  for (const heading of headings) {
+    while (parents.length && parents.at(-1).level >= heading.level) parents.pop();
+    parents.push(heading);
     if (parents.length >= path.length
-        && parents.slice(-path.length).every(({ name }, index) => name === path[index])) return heading;
+        && parents.slice(-path.length).every(({ name }, index) => name === path[index])) return heading.target;
   }
   return null;
+}
+
+function sourceHeadingMarkup(text, node) {
+  const underline = node.name.startsWith('Setext') && node.getChild('HeaderMark');
+  if (!underline) return text.slice(node.from, node.to);
+  // A quoted Setext heading's node starts after the first >, but spans later prefixes.
+  const title = text.slice(node.from, text.lastIndexOf('\n', underline.from))
+    .replace(/\n[ \t]*(?:>[ \t]*)+/g, '\n');
+  return title + '\n' + text.slice(underline.from, underline.to);
+}
+
+export function jumpToEditorHeading(view, fragments) {
+  const source = view.state.doc.toString();
+  const start = markdownProperties(source).length;
+  const text = source.slice(start);
+  const headings = [];
+  const ids = new Set();
+  // The editor's incremental syntax tree may not include an off-screen heading.
+  markdownLanguage.parser.parse(text).iterate({
+    enter({ name, from, node }) {
+      if (!/^(ATX|Setext)Heading[1-6]$/.test(name)) return;
+      const { content } = markdownTemplate(sourceHeadingMarkup(text, node));
+      const heading = content.querySelector(headingSelector);
+      if (heading) headings.push({
+        level: Number(name.at(-1)), name: headingID(heading.textContent),
+        id: uniqueHeadingID(heading.textContent, ids), target: start + from,
+      });
+      return false;
+    },
+  });
+  const [fragment] = fragments;
+  const position = fragments.length === 1
+    ? (headings.find(heading => heading.id === fragment) || headings.find(heading => heading.id === headingID(fragment)))?.target
+    : nestedHeadingTarget(headings, fragments);
+  if (position == null) return false;
+  view.dispatch({
+    selection: { anchor: position },
+    effects: EditorView.scrollIntoView(position, { y: 'start', yMargin: 12 }),
+  });
+  view.focus();
+  return true;
 }
 
 function markdownProperties(text) {
@@ -252,9 +312,9 @@ function languageExtensions(name, support) {
   return [support || [], indentation, name === 'markdown' ? [syntaxHighlighting(markdownHeadings), markdownKeys] : []];
 }
 
-function presentationExtensions(name, mode, follow) {
-  if (name === 'markdown') return liveMarkdown(follow, mode === 'live');
-  return [lineNumbers(), name === 'plain' ? [] : foldGutter()];
+function presentationExtensions(file, mode, follow) {
+  if (file.language === 'markdown') return liveMarkdown(follow, mode === 'live', file);
+  return [lineNumbers(), file.language === 'plain' ? [] : foldGutter()];
 }
 
 export async function createEditor(parent, file, changed, cursor, follow) {
@@ -268,7 +328,7 @@ export async function createEditor(parent, file, changed, cursor, follow) {
       EditorView.contentAttributes.of({ spellcheck: 'false', autocorrect: 'off', 'aria-label': 'Document editor' }),
       keymap.of([{ ...indentWithTab, run: target => target.state.selection.ranges.every(range => range.empty)
         && target.state.facet(indentUnit) === '\t' ? insertTab(target) : indentWithTab.run(target) }, ...searchKeymap, ...foldKeymap]),
-      language.of(languageExtensions(file.language, support)), presentation.of(presentationExtensions(file.language, file.mode, follow)),
+      language.of(languageExtensions(file.language, support)), presentation.of(presentationExtensions(file, file.mode, follow)),
       EditorView.updateListener.of(update => {
         if (update.docChanged) changed(view.state.doc.toString(), update);
         if (update.selectionSet || update.docChanged) { const pos = view.state.selection.main.head; const line = view.state.doc.lineAt(pos); cursor(line.number, pos - line.from + 1); }
@@ -278,13 +338,13 @@ export async function createEditor(parent, file, changed, cursor, follow) {
   return view;
 }
 
-export function setEditorMode(view, name, mode, follow) {
-  view.dispatch({ effects: presentation.reconfigure(presentationExtensions(name, mode, follow)) });
+export function setEditorMode(view, file, mode, follow) {
+  view.dispatch({ effects: presentation.reconfigure(presentationExtensions(file, mode, follow)) });
 }
 
-export function setLanguage(view, name, mode, follow, support) {
+export function setLanguage(view, file, mode, follow, support) {
   view.dispatch({ effects: [
-    language.reconfigure(languageExtensions(name, support)),
-    presentation.reconfigure(presentationExtensions(name, mode, follow)),
+    language.reconfigure(languageExtensions(file.language, support)),
+    presentation.reconfigure(presentationExtensions(file, mode, follow)),
   ] });
 }

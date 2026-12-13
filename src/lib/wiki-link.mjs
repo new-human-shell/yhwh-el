@@ -81,7 +81,7 @@ export async function resolveLocalLink({ name, directory, root, wiki, windows, s
   if (outside(path)) throw new Error('That link leaves this folder view.');
   if (wiki && root && !explicit) candidates.push(linkPath(append(root, name), windows));
   for (const candidate of new Set(candidates)) {
-    for (const target of wiki && !/\.md$/i.test(candidate) ? [candidate, candidate + '.md'] : [candidate]) {
+    for (const target of /\.md$/i.test(candidate) ? [candidate] : [candidate, candidate + '.md']) {
       if (outside(target)) continue;
       try { return await stat(target); }
       catch (error) { if (!notFound(error)) throw error; }

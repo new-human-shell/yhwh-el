@@ -22,6 +22,7 @@ test: build
 	$(NODE) --test src/yhwh-default/test/*.test.cjs
 
 test-ui: build
+	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/markdown-images-ui.cjs
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/ui.cjs src/yhwh-default/test/window-close-ui.cjs src/yhwh-default/test/keys-ui.cjs src/yhwh-default/test/desktop-tabs-ui.cjs src/yhwh-default/test/initial-ui.cjs src/yhwh-default/test/big-shell-ui.cjs src/yhwh-default/test/workspace-command-ui.cjs
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/interface-history-ui.cjs src/yhwh-default/test/workspace-preview-ui.cjs src/yhwh-default/test/workspace-pager-ui.cjs src/yhwh-default/test/exodus-auth-ui.cjs
 

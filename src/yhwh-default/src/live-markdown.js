@@ -1,10 +1,20 @@
-import { Decoration, EditorView, ViewPlugin, WidgetType } from '@codemirror/view';
+import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from '@codemirror/view';
+import { Prec } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { wikiPattern, wikiReference } from '../../lib/wiki-link.mjs';
+import { documentImageURL, sizeImage, wikiImagePattern, wikiImageReference } from './markdown-images.js';
 
 export const wikiLinks = {
-  defineNodes: ['WikiLink'],
+  defineNodes: ['WikiLink', 'WikiImage'],
   parseInline: [{
+    name: 'WikiImage', before: 'Image',
+    parse(context, next, pos) {
+      if (next !== 33 || context.char(pos + 1) !== 91 || context.char(pos + 2) !== 91) return -1;
+      const match = wikiImagePattern.exec(context.slice(pos, context.end));
+      return match && wikiImageReference(match[1])
+        ? context.addElement(context.elt('WikiImage', pos, pos + match[0].length)) : -1;
+    },
+  }, {
     name: 'WikiLink', before: 'Link',
     parse(context, next, pos) {
       if (next !== 91 || context.char(pos + 1) !== 91) return -1;
@@ -67,6 +77,52 @@ class TaskCheckbox extends WidgetType {
   ignoreEvent() { return false; }
 }
 
+class EmbeddedImage extends WidgetType {
+  constructor(src, alt, length, selected) { super(); Object.assign(this, { src, alt, length, selected }); }
+  eq(other) {
+    return this.src === other.src && this.alt === other.alt && this.length === other.length && this.selected === other.selected;
+  }
+  toDOM(view) {
+    const image = document.createElement('img');
+    image.className = 'live-image';
+    image.dataset.imageLength = this.length;
+    image.toggleAttribute('data-image-selected', this.selected);
+    image.alt = this.alt;
+    sizeImage(image);
+    image.draggable = false;
+    image.addEventListener('load', () => view.requestMeasure(), { once: true });
+    image.src = this.src;
+    return image;
+  }
+  ignoreEvent() { return false; }
+}
+
+function imageParts(state, node) {
+  if (node.name === 'WikiImage') {
+    const reference = wikiImageReference(state.sliceDoc(node.from + 3, node.to - 2));
+    return reference && { source: reference.href, alt: reference.label };
+  }
+  if (node.name !== 'Image') return null;
+  const url = node.getChild('URL');
+  const close = node.getChildren('LinkMark')[1];
+  if (!url || !close) return null;
+  return {
+    source: state.sliceDoc(url.from, url.to).replace(/^<(.*)>$/, '$1'),
+    alt: state.sliceDoc(node.from + 2, close.from),
+  };
+}
+
+function editImage(view, from) {
+  view.dispatch({ selection: { anchor: from + 2 } });
+  view.focus();
+  return true;
+}
+
+function previewImage(image) {
+  image.dispatchEvent(new CustomEvent('yhwh:preview-image', { bubbles: true }));
+  return true;
+}
+
 const hidden = Decoration.replace({});
 const mark = (className, attributes) => Decoration.mark({ class: className, attributes });
 const inline = {
@@ -111,7 +167,7 @@ function linkParts(state, node) {
   return href && end > from + 1 && { href, start: from + 1, end };
 }
 
-function decorations(view, preview) {
+function decorations(view, preview, file) {
   const { state } = view, ranges = [];
   const slice = (from, to) => state.sliceDoc(from, to);
   const hide = (from, to) => { if (from < to) ranges.push(hidden.range(from, to)); };
@@ -128,6 +184,19 @@ function decorations(view, preview) {
         const link = linkParts(state, node);
         if (link) ranges.push(mark('source-link', { 'data-live-link': link.href, 'data-wiki': String(!!link.wiki) }).range(from, to));
         return;
+      }
+      if (name === 'Image' || name === 'WikiImage') {
+        const editing = state.selection.ranges.some(range => (from < range.from && range.from < to)
+          || (from < range.to && range.to < to));
+        if (!editing && state.doc.lineAt(from).to >= to) {
+          const image = imageParts(state, node);
+          const src = image && documentImageURL(image.source, file.linkPath || file.path);
+          if (src) {
+            const selected = state.selection.ranges.some(range => range.from === from && range.to === to);
+            ranges.push(Decoration.replace({ widget: new EmbeddedImage(src, image.alt, to - from, selected) }).range(from, to));
+          }
+        }
+        return false;
       }
       if (inline[name]) {
         const [style, delimiter] = inline[name];
@@ -165,8 +234,11 @@ function decorations(view, preview) {
       }
       const link = linkParts(state, node);
       if (link) {
-        ranges.push(mark('live-link', { 'data-live-link': link.href, 'data-wiki': String(!!link.wiki) }).range(link.start, link.end));
-        if (!active) {
+        const attributes = { 'data-live-link': link.href, 'data-wiki': String(!!link.wiki) };
+        if (active) {
+          ranges.push(mark('source-link', attributes).range(from, to));
+        } else {
+          ranges.push(mark('live-link', attributes).range(link.start, link.end));
           hide(from, link.start);
           hide(link.end, to);
         }
@@ -176,34 +248,74 @@ function decorations(view, preview) {
   return Decoration.set(ranges, true);
 }
 
-export function liveMarkdown(follow, preview) {
+export function liveMarkdown(follow, preview, file) {
+  let press;
+  const modified = event => event.metaKey || event.ctrlKey;
+  const actionable = event => event.button === 0 && !event.altKey
+    && (modified(event) || preview && !event.shiftKey);
+  const linkElement = event => event.target.closest(modified(event) ? '[data-live-link]' : '.live-link');
+  function followClick(event, view, start) {
+    if (!actionable(event) || event.detail > 1) return false;
+    const link = start ? start.link : linkElement(event);
+    if (!link || start && (start.doc !== view.state.doc
+        || Math.hypot(start.x - event.clientX, start.y - event.clientY) > 4)) return false;
+    if (!modified(event) && !view.state.selection.main.empty) return false;
+    follow({ href: link.dataset.liveLink, wiki: link.dataset.wiki === 'true', newTab: modified(event) && (preview || event.shiftKey) });
+    return true;
+  }
   return [
+    preview ? Prec.high(keymap.of([
+      { key: 'Enter', run(view) {
+        const image = view.contentDOM.querySelector('.live-image[data-image-selected]');
+        return !!image && editImage(view, view.posAtDOM(image));
+      } },
+      { key: 'Space', run(view) {
+        const image = view.contentDOM.querySelector('.live-image[data-image-selected]');
+        return !!image && previewImage(image);
+      } },
+    ])) : [],
     ViewPlugin.fromClass(class {
-      constructor(view) { this.decorations = decorations(view, preview); }
+      constructor(view) { this.decorations = decorations(view, preview, file); }
       update(update) {
         if (update.docChanged || update.selectionSet || update.viewportChanged || syntaxTree(update.startState) !== syntaxTree(update.state)) {
-          this.decorations = decorations(update.view, preview);
+          this.decorations = decorations(update.view, preview, file);
         }
       }
     }, { decorations: plugin => plugin.decorations }),
     EditorView.domEventHandlers({
-      mousedown(event) {
+      mousedown(event, view) {
         if (event.button !== 0) return false;
-        if (event.target.closest('[data-task-marker]')) {
+        press = undefined;
+        if (event.target.closest('[data-task-marker], .live-image:not(.live-link *)')) {
           event.preventDefault();
           return true;
         }
-        return !!((event.metaKey || event.ctrlKey) && event.target.closest('[data-live-link]'));
+        const link = actionable(event) && linkElement(event);
+        press = { link, x: event.clientX, y: event.clientY, doc: view.state.doc };
+        return !!link && modified(event);
+      },
+      mouseup(event, view) {
+        // Revealing the Markdown on mousedown can replace the original click target.
+        if (press?.link && followClick(event, view, press)) press = { link: null };
+        return false;
       },
       click(event, view) {
+        const start = press;
+        press = undefined;
         const marker = event.target.closest('[data-task-marker]');
         if (marker) {
           return toggleTask(view, view.posAtDOM(marker) + Number(marker.dataset.taskMarker), 'input.task');
         }
-        const link = event.target.closest('[data-live-link]');
-        if (!link || (!event.ctrlKey && !event.metaKey)) return false;
-        follow({ href: link.dataset.liveLink, wiki: link.dataset.wiki === 'true', newTab: event.shiftKey });
-        return true;
+        const image = event.target.closest('.live-image:not(.live-link *)');
+        if (image && event.button === 0) {
+          const from = view.posAtDOM(image);
+          if (event.altKey) return editImage(view, from);
+          if (image.hasAttribute('data-image-selected')) return previewImage(image);
+          view.dispatch({ selection: { anchor: from, head: from + Number(image.dataset.imageLength) } });
+          view.focus();
+          return true;
+        }
+        return followClick(event, view, start);
       },
     }),
   ];
