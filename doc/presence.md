@@ -34,7 +34,7 @@ backend_permissions=yolo
 backend_reasoning=maximum
 ```
 
-The permission choices are **Workspace write (sandbox)** and **YOLO mode**. YOLO uses the account’s OS permissions. A regular account gets Genesis. Effective UID 0 gets Exodus. The Linux root desktop launcher uses Sinammon. Reduced permissions activate Samuel with Codex and its effective filesystem policy. Host confinement and existing read-only configuration retain their restrictions. The YHWH-ness slider previews available voices. **Use runtime default** follows the launch environment. Reasoning choices are `low`, `medium`, `high`, and `maximum`.
+The permission choices are **Workspace write (sandbox)** and **YOLO mode**. YOLO uses the account’s OS permissions. A regular account gets Genesis. Effective UID 0 gets Exodus. The Linux root desktop launcher uses `yhwh-gtk`. Reduced permissions activate Samuel with Codex and its effective filesystem policy. Host confinement and existing read-only configuration retain their restrictions. The YHWH-ness slider previews available voices. **Use runtime default** follows the launch environment. Reasoning choices are `low`, `medium`, `high`, and `maximum`.
 
 Codex needs its CLI on PATH, or its executable set in `YHWH_CODEX`. Use `backend_agent=claude` to launch Claude Code as a regular user. Its executable can be set with `YHWH_CLAUDE`. Exodus uses Codex for root YOLO. Both agents receive the shared brief and the mode instructions from [`etc/chat/`](../etc/chat/). **Saved conversations** opens earlier app transcripts and drafts.
 

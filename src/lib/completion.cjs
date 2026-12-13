@@ -87,10 +87,18 @@ async function suggestion(words, { interfaces, commands, prompts, tabs }) {
       if (!args.length) return choices([...help, ...Object.keys(obsidian)]);
       return options(args.slice(1), ...(obsidian[args[0]] || []));
     }
-    if (name === 'sinammon') return options(args, ['file'], { ...desktopOptions, '--check-runtime': null });
+    if (name === 'gtk') return options(args, ['file'], { ...desktopOptions, '--check-runtime': null, '--session': null });
+    if (name === 'wnix') {
+      if (!args.length) return choices([...help, 'gui', 'minimal', 'both', 'open']);
+      if (args[0] === 'open') return wnixArgs(args.slice(1));
+      return [];
+    }
     if (!args.length) return [...choices([...help, '--version', ...Object.keys(filesystem), ...Object.keys(desktopOptions)]), ...pathKind('file')];
     if (Object.hasOwn(filesystem, args[0])) return fileArgs(args[0], args.slice(1));
     return options(args, ['file'], desktopOptions);
+  }
+  function wnixArgs(args) {
+    return options(args, [], { '--iso': 'file', '--memory': 'text', '--cpus': 'text', '--headless': null });
   }
   function fileArgs(name, args) {
     const [positional, flags] = filesystem[name];
@@ -141,6 +149,7 @@ async function suggestion(words, { interfaces, commands, prompts, tabs }) {
   if (command === 'completion') return args.length ? [] : choices(['bash', 'zsh']);
   if (command === 'open') {
     if (!args.length) return [...choices(interfaces), ...await interfaceArgs('default', args)];
+    if (args[0] === 'wnix') return wnixArgs(args.slice(1));
     return interfaces.includes(args[0]) ? interfaceArgs(args[0], args.slice(1)) : interfaceArgs('default', args);
   }
   if (interfaces.includes(command)) return interfaceArgs(command, args);

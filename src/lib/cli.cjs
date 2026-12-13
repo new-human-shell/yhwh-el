@@ -13,12 +13,13 @@ const forms = new Map([
   ['shaddai', 'yhwh TTY interface, but different.'],
   ['obsidian', 'yhwh Obsidian community plugin.'],
   ['benammon', 'yhwh GTK desktop app.'],
-  ['sinammon', 'yhwh GTK window manager and desktop environment.'],
+  ['gtk', 'yhwh GTK workspace and shell.'],
   ['three', 'yhwh 3D interface.'],
   ['qde', 'yhwh KDE window manager and desktop environment.'],
-  ['os', 'yhwh bootable operating system (Wnix).'],
+  ['wnix', 'yhwh bootable NixOS derivative.'],
 ]);
-const aliases = new Map([['default', 'el'], ['desktop', 'el'], ['tty', 'shaddai'], ['baal', 'shaddai']]);
+const aliases = new Map([['default', 'el'], ['desktop', 'el'], ['tty', 'shaddai'], ['baal', 'shaddai'], ['sinammon', 'gtk']]);
+const hiddenAliases = new Set(['baal', 'sinammon']);
 const interfaces = [...forms.keys(), 'adam', 'health', 'alarm', 'eve'];
 const builtins = ['open', 'inbox', 'keys', 'un', 'nu', 'cd', 'go', 'cvnt', 'rc', 'prefix', 'name', 'get', 'set', 'ps', 'internals',
   'commands', 'completion', ...workflows, ...prompts.commands, ...files];
@@ -30,9 +31,10 @@ function commands(additional=[]) {
     const location = directory || '.';
     let entries; try { entries = fs.readdirSync(location).sort(); } catch { continue; }
     for (const name of entries) {
-      if (!/^yhwh-[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(name)) continue;
-      const full = path.resolve(location,name), command = name.slice(5);
-      if (found.has(command) || command === 'baal') continue;
+      if (name !== 'wnix' && !/^yhwh-[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(name)) continue;
+      const command = name === 'wnix' ? name : name.slice(5);
+      if (found.has(command) || hiddenAliases.has(command) || name === 'yhwh-wnix' || command === 'os') continue;
+      const full = path.resolve(location, name);
       try {
         fs.accessSync(full,fs.constants.X_OK);
         if (!fs.statSync(full).isFile() || fs.realpathSync(full) === fs.realpathSync(path.join(paths.root,'bin/yhwh'))) continue;
@@ -41,7 +43,7 @@ function commands(additional=[]) {
     }
   }
   for (const [alias, name] of aliases) {
-    if (alias !== 'baal' && !found.has(alias) && found.has(name)) found.set(alias, found.get(name));
+    if (!hiddenAliases.has(alias) && !found.has(alias) && found.has(name)) found.set(alias, found.get(name));
   }
   return found;
 }
@@ -239,7 +241,7 @@ async function main(args=process.argv.slice(2)) {
       return execute(path.join(paths.root, 'bin/yhwh-el'), rest, { env: { ...process.env, YHWH_INTERFACE: 'el' } });
     const client=commands().get(name);
     if(!client)throw new Error('Unknown interface: '+name);
-    return execute(client,rest,{env:{...process.env,YHWH_INTERFACE:name}});
+    return execute(client, name === 'wnix' ? ['open', ...rest] : rest, {env:{...process.env,YHWH_INTERFACE:name}});
   }
   if(command==='add') {
     const workflow = require('./workflow.cjs');

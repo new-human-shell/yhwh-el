@@ -326,7 +326,7 @@ and Eternal share the same pane size.
 **Settings → llm** configures the backend agent, permissions, and reasoning.
 Codex, YOLO mode, and Maximum are the defaults. A regular account gets
 Genesis, effective UID 0 gets Exodus, and a sandbox gets Samuel. Linux
-root launches the shared desktop UI through Sinammon. **Saved conversations**
+root launches the shared desktop UI through `yhwh-gtk`. **Saved conversations**
 opens transcripts and drafts from the old app composer. See [Eternal](../../doc/presence.md#eternal).
 
 Discover a feature, reach a lifetime active-time or per-mode use milestone, or

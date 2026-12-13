@@ -66,18 +66,23 @@ test('open can hand off to a client on PATH',async t=>{
 });
 test('help lists the public forms in order and resolves the restored terminal names', async t => {
  const f=await fixture(t);
- for (const name of ['shdi', 'shaddai', 'baal']) {
+ for (const name of ['shdi', 'shaddai', 'baal', 'gtk']) {
   await fs.writeFile(path.join(f.bin, 'yhwh-'+name), `#!/bin/sh\nprintf '%s\\n' '${name}'\n`, { mode:0o755 });
  }
+ await fs.writeFile(path.join(f.bin, 'wnix'), '#!/bin/sh\nprintf \'%s\\n\' "$@"\n', { mode:0o755 });
  const help=f.ok('--help');
  const forms=help.split('\nWorkspace commands\n', 1)[0].split('\n')
   .map(line=>/^  ([a-z]+)\s+yhwh /.exec(line)?.[1]).filter(Boolean);
- assert.deepEqual(forms,['el','shdi','shaddai','obsidian','benammon','sinammon','three','qde','os']);
+ assert.deepEqual(forms,['el','shdi','shaddai','obsidian','benammon','gtk','three','qde','wnix']);
  assert.doesNotMatch(help,/^  baal\s/m);
  assert.doesNotMatch(f.ok('commands'),/^baal$/m);
  assert.equal(f.ok('shdi'),'shdi');
  assert.equal(f.ok('open','shaddai'),'shaddai');
  assert.equal(f.ok('baal'),'shaddai');
+ assert.equal(f.ok('gtk','--session'),'gtk');
+ assert.equal(f.ok('open','wnix','--iso','my image.iso'),'open\n--iso\nmy image.iso');
+ assert.match(f.ok('_complete','--shell','gtk'),/value\t--session/);
+ assert.equal(f.ok('_complete','--shell','open','wnix','--iso'),'file');
 });
 test('archive and commit failures resume without re-execution or duplicate history',async t=>{
  const f=await fixture(t),task=await prepared(f);f.ok('run',task);
