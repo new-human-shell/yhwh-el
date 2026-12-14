@@ -73,7 +73,7 @@ test('help lists the public forms in order and resolves the restored terminal na
  const help=f.ok('--help');
  const forms=help.split('\nWorkspace commands\n', 1)[0].split('\n')
   .map(line=>/^  ([a-z]+)\s+yhwh /.exec(line)?.[1]).filter(Boolean);
- assert.deepEqual(forms,['el','shdi','shaddai','obsidian','benammon','gtk','three','qde','wnix']);
+ assert.deepEqual(forms,['el','shdi','shaddai','obsidian','three','wnix']);
  assert.doesNotMatch(help,/^  baal\s/m);
  assert.doesNotMatch(f.ok('commands'),/^baal$/m);
  assert.equal(f.ok('shdi'),'shdi');
@@ -81,7 +81,7 @@ test('help lists the public forms in order and resolves the restored terminal na
  assert.equal(f.ok('baal'),'shaddai');
  assert.equal(f.ok('gtk','--session'),'gtk');
  assert.equal(f.ok('open','wnix','--iso','my image.iso'),'open\n--iso\nmy image.iso');
- assert.match(f.ok('_complete','--shell','gtk'),/value\t--session/);
+ assert.doesNotMatch(f.ok('_complete','--shell','gtk'),/value\t--session/);
  assert.equal(f.ok('_complete','--shell','open','wnix','--iso'),'file');
 });
 test('archive and commit failures resume without re-execution or duplicate history',async t=>{

@@ -12,14 +12,11 @@ const forms = new Map([
   ['shdi', 'yhwh TTY interface. From שדי, bc TTYs.'],
   ['shaddai', 'yhwh TTY interface, but different.'],
   ['obsidian', 'yhwh Obsidian community plugin.'],
-  ['benammon', 'yhwh GTK desktop app.'],
-  ['gtk', 'yhwh GTK workspace and shell.'],
   ['three', 'yhwh 3D interface.'],
-  ['qde', 'yhwh KDE window manager and desktop environment.'],
   ['wnix', 'yhwh bootable NixOS derivative.'],
 ]);
-const aliases = new Map([['default', 'el'], ['desktop', 'el'], ['tty', 'shaddai'], ['baal', 'shaddai'], ['sinammon', 'gtk']]);
-const hiddenAliases = new Set(['baal', 'sinammon']);
+const aliases = new Map([['default', 'el'], ['desktop', 'el'], ['tty', 'shaddai'], ['baal', 'shaddai']]);
+const hiddenAliases = new Set(['baal']);
 const interfaces = [...forms.keys(), 'adam', 'health', 'alarm', 'eve'];
 const builtins = ['open', 'inbox', 'keys', 'un', 'nu', 'cd', 'go', 'cvnt', 'rc', 'prefix', 'name', 'get', 'set', 'ps', 'internals',
   'commands', 'completion', ...workflows, ...prompts.commands, ...files];
