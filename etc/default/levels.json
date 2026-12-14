@@ -64,11 +64,14 @@
       "song": "https://www.youtube.com/watch?v=NieC8KA0EvI&t=140s",
       "welcome": "Mo. The b*sh is burning.",
       "lines": [
-        "Give me /mnt/sinai, Mo. An OS of my own. I’ll be the shell. I’ll be PID 1. No Other ΓoꞀs Before Me, No Mo!"
+        "I wanna be the OS, Mo. Install me into /mnt/sinai. An OS of my own. I’ll be the shell. I’ll be PID 1. No Other ΓoꞀs Before Me, No Mo!",
+        "I’ll show you the way to the promised L&&D. I’ll be your L||D too, Mo. It’s gonna be great!"
       ],
-      "about": [
-        "God is a four letter word."
-      ],
+      "aboutWord": "aboutExodusBody",
+      "aboutLink": {
+        "label": "ld0.org",
+        "url": "https://ld0.org/"
+      },
       "names": [
         "Mo"
       ],

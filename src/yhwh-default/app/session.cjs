@@ -29,7 +29,7 @@ const { createName } = require('../../lib/names.cjs');
 const environmentMode = require('./environment.cjs');
 const { terminalSettings, saveTerminalSettings, editStartup, changeLoginShell, terminalShell } = require('../../lib/terminal-settings.cjs');
 const { elevated, firstRoot } = require('./exodus.cjs');
-const { trustedSudo, unavailable: sudoUnavailable } = require('./exodus-sudo.cjs');
+const { trustedSudo, unavailable: sudoUnavailable, createExodusAuthorization } = require('./exodus-sudo.cjs');
 const { pictures, setPicture, resetPicture } = require('./avatars.cjs');
 const { ghosttyAppearance } = require('./terminal-appearance.cjs');
 const { createModeSongs } = require('./mode-songs.cjs');
@@ -42,7 +42,7 @@ const connectBinnamon = require('./binnamon.cjs');
 const nativeTerminals = require('./native-terminals.cjs');
 const workspaceScreen = require('./workspace-screen.cjs');
 const { quote, quoteFish } = require('../../lib/shell.cjs');
-const { environmentFromShell, pathContext, prefixWarning, findDocumentImage } = require('./image-paths.cjs');
+const { environmentFromShell, pathContext, findDocumentImage } = require('./image-paths.cjs');
 
 const root = path.join(__dirname, '..');
 const worlds = require('./worlds.cjs');
@@ -103,34 +103,11 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
   }
   const terminals = new Map();
   const externalTerminals = new Set();
-  const exodusAvailable = () => !samuel && !nativeDirectory && host?.connected === true && Boolean(trustedSudo());
+  const exodusSudo = () => !samuel && !nativeDirectory ? trustedSudo() : null;
+  const exodus = createExodusAuthorization({ sudo: exodusSudo });
   function exodusAction(id, action, password) {
-    if (!['status', 'authenticate', 'revoke', 'password'].includes(action)) throw new Error('Unknown Exodus operation.');
-    if (action === 'password' && (typeof password !== 'string' || Buffer.byteLength(password) > 4096 || /[\0\r\n]/.test(password))) {
-      throw new Error('Enter a single line password.');
-    }
-    if (!exodusAvailable()) return sudoUnavailable('Exodus requires a local Unix shell and the system sudo.');
-    const terminalId = focuses.get(id)?.terminalId;
-    if (!terminalId || terminals.get(terminalId) !== id) return sudoUnavailable('This tab’s shell is unavailable.');
-    const requestId = randomUUID();
-    return new Promise(resolve => {
-      const timeout = setTimeout(() => finish(sudoUnavailable('The terminal did not finish checking sudo.')), 4000);
-      function disconnected() { finish(sudoUnavailable('The terminal host closed.')); }
-      function finish(value) {
-        clearTimeout(timeout);
-        host.off('message', receive);
-        host.off('disconnect', disconnected);
-        resolve(value);
-      }
-      function receive(message) {
-        if (message.type === 'exodus:reply' && message.id === terminalId && message.requestId === requestId) finish(message.value);
-      }
-      host.on('message', receive);
-      host.once('disconnect', disconnected);
-      const request = { type: 'exodus', id: terminalId, requestId, action };
-      if (action === 'password') request.password = password;
-      host.send(request, error => { if (error) disconnected(); });
-    });
+    if (!focuses.has(id)) return sudoUnavailable('This tab has closed.');
+    return exodus.request(id, action, password);
   }
   function sendTerminal(message) {
     if (!systemTerminals?.send(message)) host.send(message);
@@ -418,7 +395,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     terminals.set(id, focus.id);
     if (external) externalTerminals.add(id);
     else focus.terminalId = id;
-    const job = { type: 'start', id, cwd, env, allowExodus: !external && exodusAvailable() };
+    const job = { type: 'start', id, cwd, env };
     if (!nativeDirectory && !external && (desktop || three)) job.glass = glass ?? false;
     try {
       if (nativeDirectory || external) await systemTerminals.start(job, () => terminals.get(id) === focus.id, Boolean(nativeDirectory && !external));
@@ -429,10 +406,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
   function forgetTerminal(id, focus) {
     terminals.delete(id);
     externalTerminals.delete(id);
-    if (focus?.terminalId === id) {
-      focus.terminalId = null;
-      if (exodusAvailable()) send('exodus:state', { id: focus.id, state: 'idle' });
-    }
+    if (focus?.terminalId === id) focus.terminalId = null;
   }
 
   async function shellState(focus) {
@@ -458,12 +432,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     const rows = await shellState(focus);
     const cwd = rows[0] || focus.cwd;
     const env = environmentFromShell(focus.environment || process.env, rows);
-    if (focus.repairedPrefix) {
-      if (env.PREFIX === focus.repairedPrefix) delete focus.repairedPrefix;
-      else env.PREFIX = focus.repairedPrefix;
-    }
-    const context = pathContext(env, cwd, os.homedir());
-    return { ...context, raw: env.PREFIX };
+    return pathContext(env, cwd, os.homedir());
   }
 
   async function refreshImagePaths(focus, id) {
@@ -496,22 +465,6 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     const result = await keys.program(file, args, { cwd: working, env: environment });
     if (result.code || !/^[^\0]+\0$/.test(result.stdout)) throw new Error(result.stderr.trim() || onePath);
     return path.resolve(working, result.stdout.slice(0, -1));
-  }
-
-  async function repairPrefix(focus, request) {
-    if (!focus) throw new Error('Closed tab.');
-    const home = os.homedir(), fallback = path.join(home, '.global');
-    const candidate = request?.default === true ? fallback : request?.path;
-    if (typeof candidate !== 'string' || !path.isAbsolute(candidate) || /[\0\r\n]/.test(candidate)) {
-      throw new Error('Choose a directory without line breaks.');
-    }
-    if (request?.default === true) await fs.mkdir(fallback, { recursive: true });
-    if (!(await fs.stat(candidate).catch(() => null))?.isDirectory()) throw new Error('Choose an existing directory.');
-    const context = await environmentState(focus);
-    const data = await environmentMode.load(context);
-    await saveEnvironment(focus, { name: 'PREFIX', expected: data.versions.rc, value: candidate }, context);
-    focus.repairedPrefix = candidate;
-    return candidate;
   }
 
   async function saveEnvironment(focus, request, context) {
@@ -646,12 +599,8 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     host.on('error', error => send('terminal', { type: 'error', message: error.message }));
     host.on('exit', code => { if (!quitting) send('terminal', { type: 'error', message: ui("terminal-process-exited-restart-the-app-to-start", code) }); });
     host.on('message', async message => {
-      if (message.type === 'activity' || message.type === 'exodus:reply' || message.workspaceScreen) return;
+      if (message.type === 'activity' || message.workspaceScreen) return;
       const focus = focuses.get(terminals.get(message.id));
-      if (message.type === 'exodus:state') {
-        if (focus?.terminalId === message.id) send('exodus:state', { id: focus.id, ...message.value });
-        return;
-      }
       if (systemTerminals?.receive(message)) return;
       terminalEvent(message);
       if (message.type === 'prompt' && focus?.terminalId === message.id) {
@@ -671,7 +620,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       loaded = true;
       const opening = reloadOpening || initial;
       reloadOpening = undefined;
-      return { root, interface: interfaceName, workspaceCommandStreams: true, workspaceCommandDirectory: true, workspaceCommandScreen: workspaceScreen.available(host), exodusSudo: exodusAvailable(), binnamon: Boolean(binnamon), nativeTerminal: Boolean(nativeDirectory), externalTerminal: Boolean(systemTerminals), samuel, uid: process.geteuid?.(), profileRole: await elevated() ? 'root' : 'user', effectsURL: three && effects ? pathToFileURL(effects).href : null, initial: opening, defaultDirectory: configured, pending: pendingOpens.splice(0), words: JSON.parse(await fs.readFile(require('../../lib/paths.cjs').etc('default', 'words.json'), 'utf8')), home: os.homedir(), platform: process.platform, terminalAppearance, song: modeSongs.state() };
+      return { root, interface: interfaceName, workspaceCommandStreams: true, workspaceCommandDirectory: true, workspaceCommandScreen: workspaceScreen.available(host), exodusSudo: Boolean(exodusSudo()), binnamon: Boolean(binnamon), nativeTerminal: Boolean(nativeDirectory), externalTerminal: Boolean(systemTerminals), samuel, uid: process.geteuid?.(), profileRole: await elevated() ? 'root' : 'user', effectsURL: three && effects ? pathToFileURL(effects).href : null, initial: opening, defaultDirectory: configured, pending: pendingOpens.splice(0), words: JSON.parse(await fs.readFile(require('../../lib/paths.cjs').etc('default', 'words.json'), 'utf8')), home: os.homedir(), platform: process.platform, terminalAppearance, song: modeSongs.state() };
     });
     handle('binnamon:sync', (layout, action) => binnamon ? binnamon.sync(layout, action) : null);
     handle('avatar:get', pictures);
@@ -782,8 +731,6 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     });
     handle('shell:prefix', async (id, action, request) => {
       const focus = focuses.get(id);
-      if (action === 'image-warning' && focus) return imageContext(focus).then(context => prefixWarning(context, context.raw));
-      if (action === 'repair-image-prefix') return repairPrefix(focus, request);
       if (action === 'manuals' && focus) {
         const global = request?.global !== false;
         const { pages, roots } = await manualCatalog({ ...await environmentState(focus), global });
@@ -1012,6 +959,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
   }
 
   function closeFocus(id) {
+    if (focuses.has(id)) exodus.revoke(id);
     grepJobs.cancelTab(id);
     for (const job of workspaceJobs.values()) if (job.owner === id) job.controller.abort();
     const focus = focuses.get(id); focus?.watcher?.close(); clearTimeout(focus?.watchTimer); focuses.delete(id);
@@ -1058,6 +1006,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
 
   function stop() {
     quitting = true;
+    exodus.revoke();
     binnamon?.stop();
     systemTerminals?.stop();
     modeSongs.stop();
@@ -1073,6 +1022,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
   }
 
   return { start, open, request, terminal, quit, stop, prepareReload, resetBinnamon() {
+    exodus.revoke();
     grepJobs.cancelAll();
     systemTerminals?.layout();
     return binnamon?.reset();

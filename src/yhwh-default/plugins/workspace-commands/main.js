@@ -278,8 +278,6 @@ export default function installWorkspaceCommands(app) {
     .workspace-command-surface[data-live] .workspace-command-prompt { display: none; }
     .workspace-command-surface[data-live] .workspace-command-output pre { font-size: clamp(1rem, 2vw, 1.5rem); }
     .workspace-command-surface[data-docked] .workspace-command-input { font-size: clamp(1.75rem, 4vw, 3.25rem); }
-    .workspace-command-surface[data-authenticating] > :not(.workspace-command-password) { display: none; }
-    .workspace-command-password label { flex: none; }
     .workspace-command-surface[data-docked] .workspace-command-prompt { display: none; }
     .workspace-command-surface[data-docked] [data-cursor='block'] { caret-shape: block; }
     .workspace-command-surface[data-docked] input[role='combobox'] { padding-block: .22em; }
@@ -313,7 +311,7 @@ export default function installWorkspaceCommands(app) {
       @keyframes workspace-command-drop { from { opacity: 0; transform: translateY(-7px); } }
     }
   `);
-  let original, originalWorkspaceShell, originalNameAction, command, workspaceShell, tab, locationPromise, linkContext, passwordPrompt;
+  let original, originalWorkspaceShell, originalNameAction, command, workspaceShell, tab, locationPromise, linkContext;
   const transcripts = new Map(), catalogs = new WeakMap();
   const liveTabs = new Map(), liveCommands = new Map(), liveNames = new WeakMap();
   const isLive = () => surface.hasAttribute('data-live');
@@ -350,7 +348,6 @@ export default function installWorkspaceCommands(app) {
     originalWorkspaceShell = host().commands.get('workspace-shell');
     originalNameAction = host().nameWorkspaceAction;
     host().nameWorkspaceAction = nameWorkspaceAction;
-    host().requestWorkspacePassword = requestWorkspacePassword;
     if (desktop) host().workspaceShellInput = source => open(source, true);
     command = { id: 'slash-commands', name: 'Shell prompt', run: open };
     app.addCommand(command);
@@ -854,10 +851,10 @@ export default function installWorkspaceCommands(app) {
 
   function setInput(value) { input.value = value; input.focus(); refresh(); }
 
-  async function openWorkspaceShell({ legacy = false } = {}) {
+  async function openWorkspaceShell() {
     const workspace = host(), current = workspace?.active();
     if (!current) return;
-    if (desktop && !legacy) {
+    if (desktop) {
       if (visible() && current === tab && isLive()) liveInput.focus({ preventScroll: true });
       else open(liveTabs.get(current.id)?.draft || '', true);
       return;
@@ -867,53 +864,6 @@ export default function installWorkspaceCommands(app) {
         || workspace.workspaceClearMode?.(current) === 'app') await workspace.newTab(current.cwd);
     await workspace.run('focus-editor');
     open('');
-  }
-
-  async function requestWorkspacePassword({ submit, cancel }) {
-    await openWorkspaceShell({ legacy: true });
-    if (!tab || !visible() || !surface.hasAttribute('data-docked')) throw new Error('Could not open the workspace shell.');
-    const form = element('form');
-    form.className = 'workspace-command-input workspace-command-password';
-    const label = element('label', 'Password:');
-    const field = element('input');
-    field.id = 'workspace-password';
-    field.type = 'password';
-    field.autocomplete = 'off';
-    label.htmlFor = field.id;
-    form.append(label, field);
-    const request = {
-      tab,
-      focus() { if (request === passwordPrompt) field.focus({ preventScroll: true }); },
-      enable(enabled) {
-        if (request !== passwordPrompt) return;
-        field.readOnly = !enabled;
-        if (enabled && field !== document.activeElement) request.focus();
-      },
-      close(restore = true) {
-        if (request !== passwordPrompt) return;
-        passwordPrompt = undefined;
-        field.value = '';
-        form.remove();
-        surface.removeAttribute('data-authenticating');
-        if (restore && tab === host()?.active() && visible()) input.focus({ preventScroll: true });
-      },
-      cancel() { cancel(); request.close(); },
-    };
-    form.onsubmit = async event => {
-      event.preventDefault();
-      if (field.readOnly) return;
-      const password = field.value;
-      field.value = '';
-      request.enable(false);
-      try { await submit(password); }
-      catch (error) { request.enable(true); app.notice(error.message); }
-    };
-    passwordPrompt = request;
-    surface.setAttribute('data-authenticating', '');
-    surface.prepend(form);
-    request.enable(false);
-    request.focus();
-    return request;
   }
 
   async function showFilesFromShell() {
@@ -974,7 +924,6 @@ export default function installWorkspaceCommands(app) {
     const current = tab, live = isLive(), docked = surface.hasAttribute('data-docked');
     if (live) liveTab(current).draft = liveInput.value;
     tab = undefined;
-    passwordPrompt?.cancel();
     aliasMode(false);
     cancel(palette);
     populate(livePalette, []);
@@ -1260,14 +1209,6 @@ export default function installWorkspaceCommands(app) {
 
   function keys(event) {
     if (event.target.closest?.('#db-workspace')) return;
-    if (passwordPrompt) {
-      if (event.target.id === 'workspace-password' && event.key === 'Escape' && !event.isComposing) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        passwordPrompt.cancel();
-      }
-      return;
-    }
     if (tab && isLive() && (event.target === liveInput || output.contains(event.target))) return liveKeys(event);
     const job = transcripts.get(tab?.id);
     const interrupt = event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'c'
@@ -1496,7 +1437,6 @@ export default function installWorkspaceCommands(app) {
       if (originalNameAction) host().nameWorkspaceAction = originalNameAction;
       else delete host().nameWorkspaceAction;
     }
-    if (host()?.requestWorkspacePassword === requestWorkspacePassword) delete host().requestWorkspacePassword;
     if (desktop) delete host()?.workspaceShellInput;
     window.removeEventListener('yhwh:ready', register);
     window.removeEventListener('keydown', keys, true);

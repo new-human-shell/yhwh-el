@@ -7,6 +7,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const { modeSongPlaylist } = require('../../lib/levels.cjs');
 const { share } = require('../../lib/paths.cjs');
+const { submitExodusPassword } = require('./exodus-fixture.cjs');
 const exec = promisify(execFile);
 const variant = process.env.YHWH_TEST_INTERFACE === 'three' ? 'three' : 'default';
 const root = path.resolve(__dirname, '..');
@@ -119,7 +120,8 @@ CONFIG
   let app, page;
   const errors = [];
   async function launch() {
-    app = await electron.launch({ executablePath: require('../../lib/electron.cjs')(), args: [root, '--disable-gpu', '--cwd', directory], env, timeout: 60000 });
+    app = await electron.launch({ executablePath: require('../../lib/electron.cjs')(),
+      args: [require.resolve('./exodus-fixture.cjs'), '--disable-gpu', '--cwd', directory], env, timeout: 60000 });
     await app.evaluate((_electron, { modulePath, wordsFile }) => {
       const paths = process.getBuiltinModule('module').createRequire(modulePath)(modulePath), original = paths.etc;
       paths.etc = (...parts) => parts.length === 2 && parts[0] === 'default' && parts[1] === 'words.json' ? wordsFile : original(...parts);
@@ -1086,19 +1088,32 @@ CONFIG
       globalThis.openedLinks = [];
       shell.openExternal = async url => { globalThis.openedLinks.push(url); };
     });
-    await require('../../test/mail-preview.cjs')(page, () => app.evaluate(() => globalThis.openedLinks || []));
+    const openedLinks = () => app.evaluate(() => globalThis.openedLinks || []);
+    await require('../../test/mail-preview.cjs')(page, openedLinks);
     await require('../../test/startup-inbox.cjs')(page, Object.fromEntries(['night', 'keyboard', 'settings', 'yahoo'].map(name => [name, path.join(artifacts, `15-startup-${name}.png`)])));
     console.log('✓ Inbox discovery, foreground activity, reading milestones, sender settings and alternate senders');
-    await require('../../test/levels-ui.cjs')(page, path.join(artifacts, '17-yue.png'));
+    await require('../../test/levels-ui.cjs')(page, path.join(artifacts, '17-yue.png'), openedLinks);
     const tierNote = path.join(directory, 'levels-verification.md');
     await fs.writeFile(tierNote, '# A document open during the upgrade\n');
     await open(tierNote);
     const beforeSwitch = await page.evaluate(() => window.YHWH.getEditor().state.doc.toString());
+    const originalTab = await page.evaluate(() => window.YHWH.active().id);
+    const tabsBeforeExodus = await page.evaluate(() => window.YHWH.tabs.length);
     await page.locator('#mode-name').click(); await page.locator('#dialog [data-energy="120"]').click();
+    await submitExodusPassword(page);
+    await page.waitForFunction(() => document.body.dataset.level === 'exodus');
+    await page.locator('.document-content:visible > .welcome').waitFor();
+    const exodusTab = await page.evaluate(() => window.YHWH.active().id);
+    assert.notEqual(exodusTab, originalTab);
     await page.locator('#mode-name').click();
     await page.locator('#dialog').getByRole('button', { name: 'Unsteal Upgrade' }).click();
+    await page.locator(`#tabs [data-tab-id="${originalTab}"]`).click();
     assert.equal(await page.evaluate(() => window.YHWH.getEditor().state.doc.toString()), beforeSwitch);
     assert.match(await page.locator('#divine-footnote').textContent(), /Mo/);
+    const welcomeTab = page.locator(`#tabs [data-tab-id="${exodusTab}"]`);
+    await welcomeTab.locator('[data-close-tab]').click();
+    await welcomeTab.waitFor({ state: 'detached' });
+    assert.equal(await page.evaluate(() => window.YHWH.tabs.length), tabsBeforeExodus);
     await quit();
     await launch();
     assert.equal(await page.locator('body').getAttribute('data-level'), 'exodus');

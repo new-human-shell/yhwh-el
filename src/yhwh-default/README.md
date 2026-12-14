@@ -47,7 +47,7 @@ The reload returns to the active file on disk or its directory.
 
 Ctrl+Shift+T reopens a closed app tab. Ctrl+Shift+PageUp/PageDown move it. Drag a tab over either half of a neighbor to insert it before or after that neighbor. The highlight marks the exact gap, and holding the pointer near an edge scrolls a crowded strip. Press Escape or release outside the strip to cancel. Middle-click closes a tab. Closing the final tab returns to the welcome screen after checking unsaved edits. Escape restores an expanded pane when no drag is active. A focused terminal receives Ctrl and Alt arrows without Shift and Ctrl+H/J/K/L as terminal input.
 
-Open **alias** in the title bar to search bindings by command, key combination, or pane. **/lib** next to the tabs also searches by key combination. Open **etc → alias** or press **F12** to add, disable, or restore shortcuts. Edits use `# yhwh-key` directives in the user configuration directory's `settings.rc`. Unix tools can also manage bindings through prefix files and `yhwh keys list`. [Keyboard system and prefix configuration](../../doc/keys.md)
+Open **Hotkeys** from **/lib** next to the tabs or press **F12** to find, add, disable, or restore shortcuts. Edits use `# yhwh-key` directives in the user configuration directory's `settings.rc`. Unix tools can also manage bindings through prefix files and `yhwh keys list`. [Keyboard system and prefix configuration](../../doc/keys.md)
 
 Run **logos** from the command palette to list shell aliases, functions, and executables in `$PREFIX/bin` (default `~/.global/bin`). Choose a command to fill the prompt, then press **Run**. The footer’s **~/.global** shortcut opens the shared directory in Files.
 
@@ -81,7 +81,7 @@ Same-tab links keep the current view, including links to headings. New tabs open
 
 Markdown images and wiki image embeds render in Live Preview and Reading. Put an embed on its own line to center it. A wiki embed such as `![[figure.png|360]]` sets the display width. In Live Preview, click an image to select it, then press Enter to edit its Markdown or click again to enlarge it. Alt-click goes straight to the markup. In Reading, click an image to enlarge it. Source shows the markup.
 
-An image can be beside its note, or in the colon-separated directories in `IMAGE_PATH`. Use `export IMAGE_PATH='$PWD/include'` to follow the tab’s working directory as it changes. Relative entries use the available installation prefixes as their bases. Set `IMAGE_PATH_IS_RECURSIVE=` to limit this search to the named directories. With `IMAGE_PATH` unset, the app searches `PREFIX/etc`. It also searches each `PREFIXES` entry’s `etc` directory. Their searches are recursive. If `PREFIX` points to a missing directory, open **Settings → Hey You! Click Me.** to choose a new prefix.
+An image can be beside its note, or in the colon-separated directories in `IMAGE_PATH`. Use `export IMAGE_PATH='$PWD/include'` to follow the tab’s working directory as it changes. Relative entries use the available installation prefixes as their bases. Set `IMAGE_PATH_IS_RECURSIVE=` to limit this search to the named directories. With `IMAGE_PATH` unset, the app searches `PREFIX/etc`. It also searches each `PREFIXES` entry’s `etc` directory. Their searches are recursive. If `PREFIX` points to a missing directory, open **env → Prefixes** to choose an existing directory.
 
 Click the big filename heading to rename the real file, including its extension. It refuses an existing destination. Saves preserve symbolic links and Unix permissions and reject a file whose content or modification time changed since opening, including same-timestamp edits. Reload or explicitly choose Overwrite from the file menu after reviewing a conflict. Autosave is enabled by default: edits save to the ordinary file 700 ms after typing pauses, when the app loses focus, and before replacing a document, closing a tab, or quitting. Normal autosave does not require a Save/Discard dialog. Disabled autosave, conflicts and write failures retain unsaved-change prompts. Turn it off in Settings → Files & editor or with `autosave=false` in rc. Ctrl+S and Save as remain available. Conflicts and write failures pause autosave and leave the buffer unsaved for review; reload, save elsewhere, or explicitly overwrite to resolve them.
 
@@ -286,10 +286,13 @@ Edit character copy and new feature labels in `etc/default/words.json`, using th
 ## Abe, seed, and desktop launchers
 
 YHWH calls the user Abe in Genesis, Mo in Exodus, and Josh in 曰. Exodus is
-the highest free mode and shows the Wadi el-Hol inscriptions behind the welcome
-text. 曰 is the Pro upgrade preview. An OS container or chroot automatically
-uses Samuel and calls the user Dave. On the host, YHWH conversation uses the
-launching account’s OS permissions, like the terminal.
+the highest free mode. Selecting it on a desktop with system sudo opens
+a masked password dialog over the Sinai wallpaper. After verification,
+the Exodus welcome opens with YHWH's pitch for `/mnt/sinai`. An open
+document stays in its own tab. 曰 is the Pro upgrade preview. An OS
+container or chroot automatically uses Samuel and calls the user Dave.
+On the host, YHWH conversation uses the launching account’s OS
+permissions, like the terminal.
 The inbox brings occasional seed promises during
 real work, respecting its switch, mode limits, and five-minute delivery interval.
 These letters stay inside the app. Character text, letters, the buried land

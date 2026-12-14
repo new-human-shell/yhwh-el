@@ -184,10 +184,6 @@ sl() {
     await varItem('mail').click();
     await page.locator('#inbox-view').waitFor();
     await page.evaluate(() => window.YHWH.run('focus-document'));
-    await titlebar.getByRole('button', { name: 'alias · Keyboard shortcuts', exact: true }).click();
-    await page.getByRole('heading', { name: 'Hotkeys', exact: true }).waitFor();
-    assert.equal(await page.locator('[data-category="hotkeys"]').getAttribute('aria-pressed'), 'true');
-    await page.keyboard.press('Escape');
     await page.locator('.statusbar').getByRole('button', { name: '/home', exact: true }).click();
     await support.getByRole('button', { name: 'YHWH needs a house', exact: true }).click();
     await page.getByRole('heading', { name: 'YHWH needs a house', exact: true }).waitFor();
@@ -195,6 +191,11 @@ sl() {
     await topLibrary.click();
     const libraryHeading = page.getByRole('heading', { name: 'lib', exact: true });
     await libraryHeading.waitFor();
+    const search = page.locator('#palette-search');
+    await search.fill('Hotkeys');
+    await page.locator('[data-palette-command="hotkeys"]').click();
+    await page.getByRole('heading', { name: 'Hotkeys', exact: true }).waitFor();
+    assert.equal(await page.getByRole('navigation', { name: 'Settings categories' }).count(), 0);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+p');
     await libraryHeading.waitFor();
@@ -204,7 +205,6 @@ sl() {
     assert.ok(laterAction > 1);
     await page.keyboard.press('PageUp');
     assert.ok(await actionIndex() < laterAction);
-    const search = page.locator('#palette-search');
     await search.fill('edit this interface text');
     for (const [key, target] of Object.entries({ 'edit-fan-mail': 'fan-mail.json', 'edit-sinai': 'sinai', 'edit-horeb': 'horeb', 'edit-help-copy': 'words.json' })) {
       assert.match(await page.locator(`[data-palette-command="${key}"] .action-implementation`).textContent(), new RegExp(target));

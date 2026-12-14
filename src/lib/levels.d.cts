@@ -8,6 +8,8 @@ export type Level = {
   lines?: string[];
   asides?: (string | null)[];
   about?: string[];
+  aboutWord?: string;
+  aboutLink?: { label: string; url: string };
   names?: string[];
   chatVoice?: string;
   welcome?: string;

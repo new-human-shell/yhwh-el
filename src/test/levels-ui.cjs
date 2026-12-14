@@ -1,23 +1,8 @@
 const assert = require('node:assert/strict');
 const { levelAt } = require('../lib/levels.cjs');
+const { submitExodusPassword } = require('../yhwh-default/test/exodus-fixture.cjs');
 
-module.exports = async function (page, screenshot) {
-  // The Exodus authorization flow has its own fixture. Keep this layout
-  // and typography test independent of the host's sudo availability.
-  const prompt = await page.evaluateHandle(() => {
-    const original = window.YHWH.requestWorkspacePassword;
-    delete window.YHWH.requestWorkspacePassword;
-    return original;
-  });
-  try {
-    await checkLevels(page, screenshot);
-  } finally {
-    await prompt.evaluate(original => { window.YHWH.requestWorkspacePassword = original; });
-    await prompt.dispose();
-  }
-};
-
-async function checkLevels(page, screenshot) {
+module.exports = async function checkLevels(page, screenshot, openedLinks) {
   const run = command => page.evaluate(command => window.YHWH.run(command), command);
   const level = id => page.waitForFunction(id => document.body.dataset.level === id, id);
   const welcome = page.locator('.document-content:visible .welcome');
@@ -57,12 +42,14 @@ async function checkLevels(page, screenshot) {
     await page.locator('.titlebar [data-command="about"]').click();
     const text = await dialog.innerText();
     for (const note of notes) assert.ok(text.includes(note), note);
+    assert.equal(await dialog.getByRole('button', { name: 'LD / LM', exact: true }).count(), 0);
     await dialog.getByRole('button', { name: 'Close dialog' }).click();
   };
   const choose = async (energy, id) => {
     await page.locator('#mode-name').click();
     await dialog.getByRole('heading', { name: '/root', exact: true }).waitFor();
     await dialog.locator(`[data-energy="${energy}"]`).click();
+    if (id === 'exodus') await submitExodusPassword(page);
     await level(id);
     assert.equal(await heading.innerText(), 'Welcome to We.');
     assert.equal(await genesisInscription.count(), 0);
@@ -71,15 +58,6 @@ async function checkLevels(page, screenshot) {
     assert.doesNotMatch(await welcome.innerText(), /YHWH level/i);
     assert.equal(await page.getByRole('button', { name: `Play ${levelAt(energy).label} YHWH song` }).isVisible(), true);
   };
-  const checkPitch = async (address) => {
-    await page.locator('.titlebar [data-command="about"]').click();
-    await dialog.getByRole('button', { name: 'LD / LM' }).click();
-    assert.match(await dialog.innerText(), new RegExp(`^${address}\\.`, 'm'));
-    assert.match(await dialog.locator('pre').innerText(), /yhwh ld[^\n]+\ncat plan\nyhwh lm plan/);
-    await dialog.locator('img').evaluate(image => image.decode());
-    await dialog.getByRole('button', { name: 'Close dialog' }).click();
-  };
-
   await run('new-tab'); await run('focus-document');
   const oldTheme = await page.evaluate(async () => {
     const previous = window.YHWH.active().config.values.theme;
@@ -206,20 +184,30 @@ async function checkLevels(page, screenshot) {
     return image.decode();
   });
   assert.equal(await inscriptions.count(), 0);
-  assert.deepEqual(await layout(), originalLayout);
+  const exodusLayout = await layout(), footnote = '#divine-footnote';
+  assert.ok(exodusLayout[footnote].width <= originalLayout[footnote].width);
+  // The newly authorized /mnt/sinai button takes more room in the footer.
+  exodusLayout[footnote].width = originalLayout[footnote].width;
+  assert.deepEqual(exodusLayout, originalLayout);
   assert.match(await welcome.innerText(), /Mo.*b\*sh is burning/i);
   assert.equal(await welcome.locator('pre').count(), 0);
-  await checkAbout(['God is a four letter word.']);
+  await page.locator('.titlebar [data-command="about"]').click();
+  const aboutCopy = dialog.locator('.about-copy');
+  assert.equal(await aboutCopy.locator('.character-copy').innerText(), "Mo, come see where I work now! First job I've had that's not bu**sh**!");
+  assert.doesNotMatch(await aboutCopy.innerText(), /God is a four letter word\./);
+  assert.equal(await dialog.getByRole('button', { name: 'LD / LM', exact: true }).count(), 0);
+  const workplace = aboutCopy.getByRole('link', { name: 'ld0.org', exact: true });
+  await workplace.click();
+  assert.equal((await openedLinks()).at(-1), 'https://ld0.org/');
+  await dialog.getByRole('button', { name: 'Close dialog' }).click();
   assert.doesNotMatch(await slider.getAttribute('aria-valuetext'), /Free/i);
   await logo.locator('.edition-mark .ld-mark').waitFor();
   await logo.locator('.separate-mark').waitFor();
   assert.deepEqual(await paleo.boundingBox(), originalPaleo);
-  await checkPitch('Mo');
   assert.equal(await upgrade.innerText(), '曰');
   await choose(100, 'genesis');
   await defaultWelcome();
   await checkAbout(['God is a four letter word.', 'LD is a four letter word.']);
-  await checkPitch('Abe');
   await run('new-tab'); await run('focus-document');
   await defaultWelcome();
   await page.locator('#mode-name').click();
@@ -286,8 +274,10 @@ async function checkLevels(page, screenshot) {
     await window.YHWH.refresh();
   }, oldTheme);
   await slider.press('ArrowLeft');
+  await submitExodusPassword(page);
   await level('exodus');
   await page.waitForFunction(() => window.YHWH.active().config.values.mode === 'exodus');
+  if (await slider.isHidden()) await levelButton.click();
   await slider.press('ArrowLeft');
   await level('genesis');
   assert.equal(await slider.inputValue(), '2');
@@ -309,4 +299,4 @@ async function checkLevels(page, screenshot) {
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
 
   await openUpgrade(); await steal.click(); await level('yue');
-}
+};

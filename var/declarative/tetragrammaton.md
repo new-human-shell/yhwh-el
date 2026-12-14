@@ -71,7 +71,7 @@ The Wadi el-Hol inscriptions sit behind the welcome text.
 
 Mo. The b*sh is burning.
 
-YHWH calls you Mo. About YHWH includes “God is a four letter word.” in Genesis and Exodus.
+YHWH calls you Mo. About YHWH in Exodus invites Mo to see where YHWH works and links to [ld0.org](https://ld0.org/).
 
 ---
 

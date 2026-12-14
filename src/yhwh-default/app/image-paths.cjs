@@ -44,11 +44,6 @@ function pathContext(env, cwd, home) {
   return { prefix, roots };
 }
 
-async function prefixWarning(context, raw) {
-  if (context.prefix !== undefined && (!context.prefix || !(await stat(context.prefix))?.isDirectory())) return raw;
-  return null;
-}
-
 async function recursiveImage(root, basename) {
   const folders = [root];
   while (folders.length) {
@@ -97,4 +92,4 @@ function decodePath(source) {
   } catch { return source; }
 }
 
-module.exports = { environmentFromShell, pathContext, prefixWarning, findDocumentImage };
+module.exports = { environmentFromShell, pathContext, findDocumentImage };

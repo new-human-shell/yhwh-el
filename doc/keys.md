@@ -94,10 +94,10 @@ the editing route for those files.
 
 ## Inspect, search, edit
 
-**Settings → Hotkeys** opens from **F12**, **Alt+?**, or **Ctrl+Alt+Shift+K**
-when the host delivers the combination. Search by command or shortcut. Use **+**
-to add a combination, select an existing key to edit it, or use **×** to
-disable it. **Capture key** looks up a combination directly. Escape exits
+Open **Hotkeys** from **/lib** or press **F12**, **Alt+?**, or
+**Ctrl+Alt+Shift+K** when the host delivers the combination. Search by command
+or shortcut. Use **+** to add a combination, select an existing key to edit it,
+or use **×** to disable it. **Capture key** looks up a combination directly. Escape exits
 capture. **Restore inherited** removes your override. Press **Ctrl+?**
 (**Ctrl+Shift+/**) for the shortcut guide where the host delivers that chord.
 **Help rebinding recently triggered key combos** opens the latest chords

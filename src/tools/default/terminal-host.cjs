@@ -9,7 +9,6 @@ const { stripVTControlCharacters } = require('node:util');
 const { quote, quoteFish } = require('../../lib/shell.cjs');
 const { loginShell, terminalShell } = require('../../lib/terminal-settings.cjs');
 const { hasTerminalTasks } = require('../../lib/terminal-activity.cjs');
-const { trustedSudo, supportedShell, foregroundShell, unavailable, createExodusTerminal } = require('../../yhwh-default/app/exodus-sudo.cjs');
 const { root, etc, completion } = require('../../lib/paths.cjs');
 const sessions = new Map();
 const send = message => { if (process.connected) process.send(message); };
@@ -59,7 +58,7 @@ function setGlassPrompt(filename, enabled) {
   else fs.rmSync(filename, { force: true });
 }
 
-function start({ id, cwd, env = {}, program, terminal: native, allowExodus, glass }) {
+function start({ id, cwd, env = {}, program, terminal: native, glass }) {
   let terminal, temporary, navigationFile, glassPromptFile;
   const login = program ? null : loginShell();
   const file = program?.file || terminalShell({ ...process.env, ...env }, login);
@@ -138,14 +137,6 @@ function start({ id, cwd, env = {}, program, terminal: native, allowExodus, glas
     throw error;
   }
   const session = { id, terminal, program, cwd, name, navigationFile, glassPromptFile, temporary, pending: null, ready: false, tail: '' };
-  const sudo = allowExodus && !program && !native && supportedShell(name) && trustedSudo();
-  if (sudo) session.exodus = createExodusTerminal({
-    sudo, ready: () => session.ready && foregroundShell(terminal.pid), flush: () => flush(session),
-    write(command) { session.ready = false; terminal.write(`\x15 ${command}\r`); },
-    interrupt: () => terminal.write('\x03'),
-    notify: value => send({ type: 'exodus:state', id, value }),
-    shellQuote: name === 'fish' ? quoteFish : quote,
-  });
   if (!program && process.platform === 'linux') {
     try { session.physicalCwd = fs.realpathSync(cwd); } catch {}
   }
@@ -154,7 +145,7 @@ function start({ id, cwd, env = {}, program, terminal: native, allowExodus, glas
     ? /\x1b\]133;(?:A\x07|B(?:\x07|\x1b\\))/
     : /\x1b\]133;A\x07/;
   terminal.onData(data => {
-    if (!session.exodus?.hidesOutput()) programEvent(program, { type: 'data', id, data });
+    programEvent(program, { type: 'data', id, data });
     if (program) return;
     liveOutput(session, data, promptMarker);
     if (!session.tail && !data.includes('\x1b')) return;
@@ -188,14 +179,12 @@ function start({ id, cwd, env = {}, program, terminal: native, allowExodus, glas
       session.promptSeen = true;
       session.ready = true;
       session.requestedDirectory = null;
-      session.exodus?.prompt();
       finishLiveCommand(session);
       send({ type: 'prompt', id });
       flush(session);
     }
   });
   terminal.onExit(({ exitCode, signal }) => {
-    session.exodus?.dispose();
     if (temporary) fs.rmSync(temporary, { recursive: true, force: true });
     sessions.delete(id);
     finishLiveCommand(session);
@@ -217,8 +206,7 @@ function stopTerminal(session) {
 function closeTerminal(session) {
   if (session.closing) return;
   session.closing = true;
-  if (session.exodus) session.exodus.close(() => stopTerminal(session));
-  else stopTerminal(session);
+  stopTerminal(session);
 }
 
 function changeDirectory(session, cwd) {
@@ -243,7 +231,6 @@ function changeDirectory(session, cwd) {
 }
 
 function flush(session) {
-  if (session.ready && session.exodus?.dispatch()) return;
   if (session.closing) return;
   if (session.pending) changeDirectory(session, session.pending);
   if (session.ready && session.refresh) {
@@ -283,12 +270,8 @@ process.on('message', async message => {
       return send({ type: 'activity', requestId: message.requestId, active });
     }
     const session = sessions.get(message.id);
-    if (message.type === 'exodus') {
-      const value = session?.exodus && !session.closing ? await session.exodus.request(message.action, message.password) : unavailable('Exodus requires Bash, Zsh, Fish or sh.');
-      return send({ type: 'exodus:reply', id: message.id, requestId: message.requestId, value });
-    }
     if (!session) return;
-    if (message.type === 'write' && !session.exodus?.ownsInput()) {
+    if (message.type === 'write') {
       if (/[\r\n]/.test(message.data)) session.ready = false;
       session.terminal.write(message.data);
     }
@@ -337,7 +320,6 @@ process.on('disconnect', () => {
   for (const session of sessions.values()) closeTerminal(session);
   setTimeout(() => {
     for (const session of sessions.values()) {
-      session.exodus?.dispose();
       if (session.temporary) fs.rmSync(session.temporary, { recursive: true, force: true });
     }
     process.exit();

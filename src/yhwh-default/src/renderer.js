@@ -72,7 +72,7 @@ import { createModeSongPlayer } from './mode-song-player.js';
 import { addGenesisTranslation } from '../../lib/genesis-inscription.mjs';
 import { addWelcomeBackground, genesisBackgrounds } from '../../lib/welcome-background.mjs';
 import { mountBinnamon } from './binnamon.js';
-import { primarySender, inboxLetter, emailLetters, previewMail, attachmentsFor, addressLetter, citationFor, recordMailUse, nextUseLetter, recordUseDelivery } from '../../lib/inbox.cjs';
+import { primarySender, inboxLetter, previewMail, attachmentsFor, addressLetter, citationFor, recordMailUse, nextUseLetter, recordUseDelivery } from '../../lib/inbox.cjs';
 import mailAttachments from '../../lib/mode-mail-images.mjs';
 import { createProfiles } from './profiles.js';
 import { showGrep } from './grep-panel.js';
@@ -217,7 +217,7 @@ const songPlayer = createModeSongPlayer($('#mode-song-player'), {
 });
 bridge.on('song:state', songPlayer.update);
 let activeId, boot, words, toastTimer, clipboardFiles, fileRail, pluginCleanup = [], pluginKey = '', pluginGeneration = 0;
-let exodusAuthorization;
+let exodusAuthorization, exodusPrompt;
 let reloadingApp = false;
 let pluginSource, pluginLoading;
 const active = () => tabs.find(tab => tab.id === activeId);
@@ -1411,7 +1411,8 @@ function applyConfig(config) {
   }
   const samuel = inSamuelMode();
   const level = levelAt(currentEnergy(config), samuel);
-  const levelChanged = document.body.dataset.level !== level.id;
+  const previousLevel = document.body.dataset.level;
+  const levelChanged = previousLevel !== level.id;
   document.body.dataset.level = level.id;
   const isDawkins = level.id === 'dawkins', isNietzsche = level.id === 'nietzsche';
   if (levelChanged) {
@@ -1433,7 +1434,8 @@ function applyConfig(config) {
   slider.style.setProperty('--level-fill', `${100 * Number(slider.value) / Math.max(1, Number(slider.max))}%`);
   slider.setAttribute('aria-valuetext', level.label);
   $('#energy-level').textContent = level.label;
-  if (level.energy < exodusEnergy && exodusAuthorization) revokeExodusAuthorization();
+  if (exodusAuthorization && level.energy < exodusEnergy &&
+      levels.some(item => item.id === previousLevel && item.energy >= exodusEnergy)) revokeExodusAuthorization();
   renderMountButton(level);
   $('#mode-name').textContent = level.label;
   $('#mode-name').setAttribute('aria-label', `${levelLabel(level)}. ${samuel ? 'Sandboxed session' : 'Choose level'}`);
@@ -1924,6 +1926,7 @@ async function closeTab(id = activeId) {
     tab.dbPane?.remove();
     envMode.close(tab.id);
     await call('focus:close', id);
+    if (exodusAuthorization?.id === id || exodusPrompt?.id === id) revokeExodusAuthorization();
     const index = tabs.indexOf(tab);
     const order = visibleTabIds(), position = order.indexOf(id);
     closedTabs.push({ cwd: tab.cwd, file: tab.file?.path, previewMedia: Boolean(tab.viewer), focusView: focusViews.has(tab.focusView) ? 'document' : tab.focusView, showFiles: tab.showFiles, showTerminal: tab.showTerminal, position });
@@ -2306,7 +2309,7 @@ async function trashFiles(paths = selectedPaths()) {
   active().selected.clear(); await Promise.all(tabs.map(tab => refresh(tab))); update();
 }
 
-function settings(category = 'appearance', recent) {
+function settings(category = 'appearance') {
   const tab = active(), values = tab.config.values;
   const mobile = boot.interface === 'mobile';
   const shellLabel = mobile ? 'Terminal' : '/dev/tty';
@@ -2328,17 +2331,14 @@ function settings(category = 'appearance', recent) {
   }).join('');
   const modeSetting = inSamuelMode() ? '<p>Samuel is in the box, Dave. This session has restricted access.</p>'
     : row('/root', 'Preview a voice in the workspace.', `<input type="range" name="energy" min="0" max="${freeMaximum}" value="${defaultEnergy(tab.config)}" aria-label="/root">`);
-  const questionsTitle = 'Hey You! Click Me.';
-  const directory = Object.entries({ ...(!mobile && { questions: questionsTitle }), appearance: 'appearance', profiles: 'profiles', files: 'files', hotkeys: 'alias',
+  const directory = Object.entries({ appearance: 'appearance', profiles: 'profiles', files: 'files',
     keys: 'panes', yhwh: 'yhwh', presence: 'presence', terminal: 'tty', initial: 'actions', advanced: 'rc' });
   const dialog = modal('/etc', `<form id="settings-form" class="settings-layout"><nav class="settings-directory" aria-label="Settings categories">${directory.map(([name, path]) =>
     `<button type="button" data-category="${name}" aria-controls="settings-section-${name}" aria-pressed="false">${path}</button>`).join('')}</nav><div class="settings-content">
     <section data-section="appearance"><h3>Appearance</h3>${row('Interface size', 'Text throughout the app, in pixels.', slider('ui_font_size',14,24))}${row('Editor size', 'Give your words some room.', slider('font_size',12,36))}${boot.nativeTerminal ? '' : row('Terminal size', 'Shell text, in pixels.', slider('terminal_font_size',12,28))}${boot.capabilities?.terminal === false ? '' : fields('terminal')}${window.YHWH?.three ? row('Impossible surfaces', 'Brief melting type and elastic windows. Paused while typing; respects reduced motion.', `<input type="checkbox" role="switch" name="spatial_effects" ${values.spatial_effects !== 'false' && !['0','false'].includes(values.motion) ? 'checked' : ''}>`) : ''}</section>
     <section data-section="profiles" hidden></section>
-    ${mobile ? '' : `<section data-section="questions" hidden><h3>${questionsTitle}</h3><div data-yhwh-questions></div></section>`}
     <section data-section="files" hidden><h3>Files & editor</h3>${fields('files')}<p class="muted">Click a text file to edit it. Click a PDF, binary image, or video to preview it. Double-click a binary file to open it in your system’s preferred app.</p><p class="muted">Markdown opens in Live Preview. Use Ctrl+E for Source, Ctrl+R for Reading, or choose a view from the toolbar. The language picker controls automatic syntax highlighting.</p><p class="muted">${mobile ? 'Tap a folder to unfold it, then tap it again to enter.' : 'Double-click a folder to enter it, or use its chevron to unfold it.'} Use cd to navigate in icons, list, or details view.</p></section>
     <section data-section="presence" hidden><h3>Presence</h3>${modeSetting}${fields('presence')}<p><button type="button" data-command="narrative">Continue the walk →</button></p><details class="divine-aside"><summary>Land registry</summary>${word('landRegistry')}</details></section>
-    <section data-section="hotkeys" class="hotkeys" hidden></section>
     <section data-section="keys" hidden><h3>Pane sizing</h3><p class="muted">Enter a combination such as Alt+Shift+L, or use <code>off</code> to disable it. Hotkeys saves bindings across folders. These settings can also be scoped to a directory.</p>
       ${row('Files pane width', 'Initial width of the side pane.', slider('sidebar_width',180,680))}
       ${row('Terminal height', 'Initial height of the docked terminal.', slider('terminal_height',100,640))}
@@ -2389,7 +2389,6 @@ function settings(category = 'appearance', recent) {
       row('Stripe Payment Link', 'The public checkout URL for Burnt Offering and Seed funding.', `<input type="url" name="stripe_payment_link" value="${escape(values.stripe_payment_link || '')}" placeholder="https://buy.stripe.com/…">`));
     dialog.querySelector('[data-section="advanced"] > small').textContent = 'Bundled plugins are included automatically.';
   }
-  let focusHotkeys;
   let profilesMounted = false, terminalMounted = false;
   const launch = action => { dialog.close(); return action(); };
   const unixHost = !mobile && boot.platform !== 'win32';
@@ -2406,18 +2405,10 @@ function settings(category = 'appearance', recent) {
   function selectSection(name) {
     for (const section of sections) section.hidden = section.dataset.section !== name;
     for (const item of categories) item.setAttribute('aria-pressed', String(item.dataset.category === name));
-    dialog.querySelector('.settings-content > footer').hidden = ['hotkeys', 'profiles', 'terminal', 'questions'].includes(name);
+    dialog.querySelector('.settings-content > footer').hidden = ['profiles', 'terminal'].includes(name);
     if (name === 'profiles' && !profilesMounted) {
       profiles.mount(dialog.querySelector('[data-section="profiles"]'));
       profilesMounted = true;
-    }
-    if (name === 'hotkeys') {
-      focusHotkeys ||= mountHotkeys(dialog.querySelector('.hotkeys'), {
-        active, call, refresh: refreshKeySettings, commands, escape, notice, openFile, newTab, mobile,
-        videoKeys: () => videoShortcuts(active().config), workspaceKeys: historyShortcuts,
-      });
-      focusHotkeys(recent);
-      recent = undefined;
     }
     if (name === 'terminal' && !terminalMounted) {
       mountTerminalSettings(dialog.querySelector('[data-shell-settings]'), {
@@ -2452,43 +2443,6 @@ function settings(category = 'appearance', recent) {
     categories[next].focus();
   };
   selectSection(category);
-  const questions = dialog.querySelector('[data-yhwh-questions]');
-  if (questions) {
-    const item = dialog.querySelector('[data-category="questions"]');
-    void call('shell:prefix', tab.id, 'image-warning').then(prefix => {
-      if (!questions.isConnected) return;
-      if (prefix === null) {
-        questions.textContent = 'No questions right now.';
-        return;
-      }
-      item.textContent = questionsTitle + ' ⚠️';
-      questions.innerHTML = `<p>The <code>PREFIX</code> environment variable tells me the main directory where I should look for stuff on your system. You have that variable set to <code>${escape(JSON.stringify(prefix))}</code> but it isn’t a directory. Can I set <code>PREFIX</code> to something else? I’d suggest <code>~/.global</code> unless you have a different opinion on the matter.</p>
-        <div class="menu-list"><button type="button" data-prefix-default>Set it to ~/.global</button><button type="button" data-prefix-other>Set it to somewhere else</button><button type="button" data-prefix-leave>Do nothing</button></div>`;
-      async function repair(request) {
-        await call('shell:prefix', tab.id, 'repair-image-prefix', request);
-        if (tab.file?.resolveImage) loadDocumentImages(tab.document, tab.file);
-        if (tabs.includes(tab)) settings('questions');
-      }
-      questions.querySelector('[data-prefix-default]').onclick = () => repair({ default: true }).catch(error => notice(error.message));
-      questions.querySelector('[data-prefix-other]').onclick = async () => {
-        await new Promise(resolve => {
-          dialog.addEventListener('close', resolve, { once: true });
-          dialog.close();
-        });
-        const source = await promptText('Set PREFIX', 'Directory path');
-        if (!tabs.includes(tab)) return;
-        try {
-          if (source) {
-            const literal = /^~(?:\/|$)/.test(source) ? boot.home + source.slice(1) : join(tab.cwd, source);
-            await repair({ path: await enteredPath(source, tab, literal) });
-          } else settings('questions');
-        } catch (error) { settings('questions'); notice(error.message); }
-      };
-      questions.querySelector('[data-prefix-leave]').onclick = () => dialog.close();
-    }).catch(error => {
-      if (questions.isConnected) questions.textContent = error.message;
-    });
-  }
   dialog.querySelector('[data-edit-config]').onclick = async () => { dialog.close(); const filename = await call('config:open'); await openFile(filename); };
   dialog.querySelector('[data-reload-config]').onclick = async () => { pluginKey = ''; await call('config:reload'); await refresh(); for (const item of tabs) scheduleAutosave(item); dialog.close(); notice(ui("configuration-reloaded-")); };
   const form = dialog.querySelector('form');
@@ -2519,6 +2473,7 @@ function settings(category = 'appearance', recent) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (dialog.querySelector('.settings-content > footer').hidden) return;
+    let enteringExodus = false;
     try {
       const fields = new FormData(form);
       const edits = new Set([...initialFields.keys(), ...fields.keys()].filter(key => initialFields.get(key) !== fields.get(key)));
@@ -2566,6 +2521,10 @@ function settings(category = 'appearance', recent) {
 
       for (const [key, min, max] of [['ui_font_size',14,24], ['font_size',12,36], ['terminal_font_size',12,28], ['panel_resize_pixels',1,500], ['sidebar_width',180,680], ['terminal_height',100,640]]) if (key in data && (!Number.isFinite(Number(data[key])) || Number(data[key]) < min || Number(data[key]) > max)) throw new Error(`${key} must be between ${min} and ${max}.`);
       if (boot.terminalAppearance?.fontSize && !tab.config.origins.terminal_font_size && data.terminal_font_size === values.terminal_font_size) delete data.terminal_font_size;
+      if (changedEnergy && data.mode === 'exodus' && boot.exodusSudo) {
+        if (!await authorizeExodus(tab)) return;
+        enteringExodus = true;
+      }
       temporaryEnergy = undefined;
       if (startDirectory !== (boot.defaultDirectory || '')) {
         if (scope === '/') data.default_directory = startDirectory;
@@ -2586,7 +2545,11 @@ function settings(category = 'appearance', recent) {
       syncPresence();
       if (data.inbox === 'false' && presence.mailUse) delete presence.mailUse.pending;
       presence.enabled = data.narrative === 'true'; savePresence(); await Promise.all(tabs.map(tab => refresh(tab))); for (const item of tabs) scheduleAutosave(item); dialog.close();
-    } catch (error) { notice(error.message); }
+      if (enteringExodus && currentLevel().id === 'exodus' && exodusAuthorization) await showExodusHome(tab);
+    } catch (error) {
+      if (enteringExodus && currentLevel().energy < exodusEnergy) revokeExodusAuthorization();
+      notice(error.message);
+    }
   };
 }
 function languageMenu() {
@@ -2857,9 +2820,16 @@ function palette() {
   menuKeys(search, results, navigationKey);
   render(); search.focus();
 }
-function openHotkeys() { settings('hotkeys'); }
+function openHotkeys(recent) {
+  const dialog = modal('Hotkeys', '<div class="hotkeys"></div>');
+  const focusHotkeys = mountHotkeys(dialog.querySelector('.hotkeys'), {
+    active, call, refresh: refreshKeySettings, commands, escape, notice, openFile, newTab,
+    mobile: boot.interface === 'mobile', videoKeys: () => videoShortcuts(active().config), workspaceKeys: historyShortcuts,
+  });
+  focusHotkeys(recent);
+}
 function recentShortcuts() {
-  showRecentShortcuts({ modal, escape, history: shortcutHistory, edit: entry => settings('hotkeys', entry), navigationKey });
+  showRecentShortcuts({ modal, escape, history: shortcutHistory, edit: openHotkeys, navigationKey });
 }
 function slashCommands({ fromPrompt = false, composer } = {}) {
   const tab = active();
@@ -2890,23 +2860,12 @@ function piece() {
 }
 function about() {
   const level = currentLevel();
+  const body = word(level.aboutWord || 'aboutBody');
   const notes = (level.about || []).map(line => `<p class="muted">${escape(line)}</p>`).join('');
-  const pitch = ['genesis', 'exodus'].includes(level.id) ? '<p><button type="button" data-ld-lm>LD / LM</button></p>' : '';
-  const copy = `<div class="about-copy">${word('aboutBody')}${notes}${pitch}</div>`;
-  const dialog = modal(words.aboutTitle, ui("-about-us-genesis-by-the-nameless-", editButton('aboutTitle'), copy + (active().config.values.show_merch === 'false' ? '' : merch.links())));
-  if (pitch) dialog.querySelector('[data-ld-lm]').onclick = () => showLdLm(level);
-}
-function showLdLm(level) {
-  const demo = 'yhwh ld request.md context.md > plan\ncat plan\nyhwh lm plan';
-  const letter = emailLetters.find(item => item.id === 'genesis-ld-lm');
-  const platform = boot.interface === 'mobile' ? 'Run these commands on a Unix host with YHWH and Lord installed.' : 'Run from your shell with Lord installed.';
-  const key = level.id === 'exodus' ? 'ldlmExodusPitch' : 'ldlmGenesisPitch';
-  const inscription = attachmentsFor(letter).at(-1);
-  const dialog = modal('LD / LM', `${word(key, 'p', level)}<p>LD links a request and its context into an English script. LM runs it through Lord with the shell user’s permissions.</p><p>${escape(platform)}</p><pre><code>${escape(demo)}</code></pre><button type="button" data-copy-demo>Copy commands</button>${mailAttachmentFigures([inscription])}`);
-  dialog.querySelector('[data-copy-demo]').onclick = async () => {
-    try { await call('clipboard:text', demo); notice('Commands copied.'); }
-    catch (error) { notice(error.message); }
-  };
+  const link = level.aboutLink;
+  const website = link ? `<p><a href="${escape(link.url)}">${escape(link.label)}</a></p>` : '';
+  const copy = `<div class="about-copy">${body}${notes}${website}</div>`;
+  modal(words.aboutTitle, ui("-about-us-genesis-by-the-nameless-", editButton('aboutTitle'), copy + (active().config.values.show_merch === 'false' ? '' : merch.links())));
 }
 function aboutUs() {
   modal('About Us', `<div class="publisher-signature"><span class="ld-mark" aria-hidden="true"></span><strong>The Dynamic Linker</strong></div><div class="menu-list"><button data-command="our-team">Our Team <span>Meet the people</span></button><button data-command="roadmap">Roadmap <span>A few very large promises</span></button>${publisherWebsiteButtons}</div>`);
@@ -3009,6 +2968,21 @@ async function setEnergy(value) {
   if (inSamuelMode() || (!automatic && (!Number.isInteger(value) || value < 0 || value > edition.unlocked))) return;
   mailActivity.sync();
   if (automatic) value = freeEnergy({ mode: 'auto' }, eternalConfig().mode);
+  const tab = active();
+  const enteringExodus = levelAt(value).id === 'exodus' && boot.exodusSudo;
+  if (enteringExodus && !await authorizeExodus(tab)) {
+    if (active()) applyConfig(active().config);
+    return;
+  }
+  if (value < exodusEnergy) revokeExodusAuthorization();
+  try { await saveEnergy(value, automatic); }
+  catch (error) {
+    if (enteringExodus && currentLevel().energy < exodusEnergy) revokeExodusAuthorization();
+    throw error;
+  }
+  if (enteringExodus && currentLevel().id === 'exodus' && exodusAuthorization) await showExodusHome(tab);
+}
+async function saveEnergy(value, automatic) {
   const level = levelAt(value), revision = ++energyRevision;
   if (level.offer) {
     try { saveEdition({ ...edition, selected: value }); }
@@ -3016,7 +2990,6 @@ async function setEnergy(value) {
     return;
   }
   temporaryEnergy = value; applyConfig(active().config);
-  if (level.id === 'exodus' && boot.exodusSudo && !exodusAuthorization) void authorizeExodus().catch(error => notice(error.message));
   const saved = energySave.then(async () => {
     await call('settings:save', automatic ? { mode: 'auto' } : { mode: level.id, energy: String(value) });
     if (edition.selected && revision === energyRevision) saveEdition({ ...edition, selected: undefined });
@@ -3029,84 +3002,104 @@ async function setEnergy(value) {
   }
 }
 function renderMountButton(level = currentLevel()) {
-  const ready = level.energy >= exodusEnergy && exodusAuthorization?.state === 'ready';
+  const ready = level.energy >= exodusEnergy && exodusAuthorization;
   $('#higher-help').textContent = ready ? '/mnt/sinai' : '/mnt';
 }
-function updateExodusAuthorization({ id, state, message }) {
-  const authorization = exodusAuthorization;
-  if (!authorization || authorization.id !== id) return;
-  if (state === 'pending' || state === 'password') {
-    authorization.state = state;
-    authorization.prompt?.enable(state === 'password');
-  } else if (state === 'ready' || state === 'unavailable' && authorization.state === 'ready') {
-    authorization.state = 'ready';
-    authorization.prompt?.close();
-    authorization.prompt = undefined;
-  } else {
-    exodusAuthorization = undefined;
-    authorization.prompt?.close();
-  }
-  renderMountButton();
-  if (message && (state === 'denied' || state === 'unavailable')) notice(message);
+function revokeExodusGrant(id) {
+  void call('shell:exodus', id, 'revoke').catch(error => notice(error.message));
 }
 function revokeExodusAuthorization() {
   const authorization = exodusAuthorization;
   exodusAuthorization = undefined;
-  authorization?.prompt?.close();
+  $('#exodus-auth-dialog[open]')?.close();
   renderMountButton();
-  if (authorization?.id) void call('shell:exodus', authorization.id, 'revoke').catch(error => notice(error.message));
+  if (authorization) revokeExodusGrant(authorization.id);
 }
-function closeExodusMeter() {
-  const popover = $('#energy-popover');
-  if (popover.hidePopover && popover.matches(':popover-open')) popover.hidePopover();
-}
-async function openExodusTerminal(tab) {
-  closeExodusMeter();
-  if (tab !== active()) selectStripTab(tab.id);
-  await openFullShell();
-}
-async function authorizeExodus() {
-  if (currentLevel().energy < exodusEnergy) return notice('Permission denied');
-  if (!boot.exodusSudo) return notice('Exodus authorization requires a local Unix shell and the system sudo.');
-  if (exodusAuthorization) {
-    if (exodusAuthorization.state !== 'ready') return exodusAuthorization.prompt?.focus();
-    const owner = tabs.find(tab => tab.id === exodusAuthorization.id);
-    if (owner) return openExodusTerminal(owner);
+function authorizeExodus(tab = active()) {
+  if (!tab || inSamuelMode(tab) || !boot.exodusSudo) {
+    notice('Exodus authorization requires the system sudo.');
+    return false;
   }
-  if (!window.YHWH?.requestWorkspacePassword) return notice('Exodus authorization requires the workspace shell.');
-  closeExodusMeter();
-  const request = { state: 'pending' };
-  exodusAuthorization = request;
-  try {
-    const prompt = await window.YHWH.requestWorkspacePassword({
-      cancel: () => { if (exodusAuthorization === request) revokeExodusAuthorization(); },
-      submit: async password => {
-        if (exodusAuthorization !== request || request.state !== 'password') return;
-        const result = await call('shell:exodus', request.id, 'password', password);
-        if (result.state !== 'pending') updateExodusAuthorization({ id: request.id, ...result });
-      },
-    });
-    if (exodusAuthorization !== request) { prompt.close(); return; }
-    request.id = prompt.tab.id;
-    request.prompt = prompt;
-    await newTerminal(prompt.tab);
-    if (exodusAuthorization !== request) return;
-    const result = await call('shell:exodus', request.id, 'authenticate');
-    if (result.state !== 'pending') updateExodusAuthorization({ id: request.id, ...result });
-  } catch (error) {
-    if (exodusAuthorization === request) revokeExodusAuthorization();
-    throw error;
+  if (exodusAuthorization) return true;
+  const dialog = $('#exodus-auth-dialog');
+  const field = $('#exodus-password');
+  if (exodusPrompt) {
+    if (dialog.open) field.focus();
+    return false;
   }
+  $('#energy-popover:popover-open')?.hidePopover();
+  const form = $('#exodus-auth-form');
+  const status = $('#exodus-auth-status');
+  const enter = form.querySelector('[type="submit"]');
+  const request = { id: tab.id };
+  exodusPrompt = request;
+  let submitted = false, granted = false;
+  function checking(inFlight) {
+    field.readOnly = enter.disabled = inFlight;
+    status.textContent = inFlight ? 'Checking password…' : '';
+    field.removeAttribute('aria-invalid');
+  }
+  return new Promise(resolve => {
+    checking(false);
+    form.querySelector('[data-exodus-cancel]').onclick = () => dialog.close();
+    dialog.addEventListener('close', () => {
+      field.value = '';
+      checking(false);
+      form.onsubmit = null;
+      exodusPrompt = undefined;
+      if (granted) exodusAuthorization = request;
+      else if (submitted) revokeExodusGrant(request.id);
+      resolve(granted);
+    }, { once: true });
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (field.readOnly) return;
+      const password = field.value;
+      field.value = '';
+      submitted = true;
+      checking(true);
+      const result = await call('shell:exodus', request.id, 'authenticate', password)
+        .catch(() => ({ state: 'unavailable', message: 'Could not verify the password.' }));
+      if (!dialog.open || exodusPrompt !== request) return;
+      if (result.state === 'ready' && active() === tab && !tab.closing && !inSamuelMode(tab)) {
+        granted = true;
+        dialog.close();
+      } else {
+        checking(false);
+        status.textContent = result.message || 'Exodus authorization was not completed.';
+        if (result.state === 'denied') field.setAttribute('aria-invalid', 'true');
+        field.focus();
+      }
+    };
+    showWorkspaceDialog(dialog);
+    field.focus();
+  });
+}
+async function showExodusHome(tab = active()) {
+  if (!tab || tab !== active() || tab.closing) return;
+  const home = tab.file || tab.initialView ? await newTab(tab.cwd) : tab;
+  if (home !== active()) return;
+  paneLayout(home).expanded = '';
+  if (home.welcomeLevel !== 'exodus' || home.document.hasAttribute('data-welcome-dismissed')) welcome(home);
+  await focusView('document');
 }
 async function mountDirectory() {
   if (currentLevel().energy < exodusEnergy) return notice('Permission denied');
-  if (!exodusAuthorization) return authorizeExodus();
-  if (exodusAuthorization.state !== 'ready') return authorizeExodus();
-  const { id } = exodusAuthorization;
-  const status = await call('shell:exodus', id, 'status');
-  updateExodusAuthorization({ id, ...status });
-  if (status.state === 'ready' && currentLevel().energy >= exodusEnergy && exodusAuthorization?.id === id) higherHelp();
-  else if (status.state === 'idle' || !status.message) notice(status.message || 'Permission denied');
+  const authorization = exodusAuthorization;
+  if (!authorization) {
+    if (await authorizeExodus()) {
+      renderMountButton();
+      if (currentLevel().id === 'exodus') await showExodusHome();
+    }
+    return;
+  }
+  const status = await call('shell:exodus', authorization.id, 'status');
+  if (authorization !== exodusAuthorization || currentLevel().energy < exodusEnergy) return;
+  if (status.state === 'ready') higherHelp();
+  else {
+    revokeExodusAuthorization();
+    notice(status.message || 'Permission denied');
+  }
 }
 function higherHelp() {
   if (boot.interface === 'mobile') return run('mobile-guide');
@@ -3398,7 +3391,7 @@ const definitions = [
   ['merch-setup', 'Merch store setup', '', merch.setup],
   ['house-setup', 'YHWH needs a house', '', houseSetup],
   ['mount-directory', '/mnt', '', mountDirectory],
-  ['exodus-sudo', 'Open Exodus sudo terminal', '', authorizeExodus],
+  ['exodus-sudo', 'Enter Exodus mode', '', () => setEnergy(exodusEnergy)],
   ['higher-help', ui('higher-power'), '', higherHelp],
   ['be-root', ui('man'), '', () => enterWorld('root')],
   ['be-yhwh', ui('god'), '', () => enterWorld('yhwh')],
@@ -3954,7 +3947,6 @@ function terminalMessage(message) {
   if (message.type === 'error') { notice(message.message); session.terminal?.write(`\r\n${message.message}\r\n`); }
 }
 bridge.on('terminal', terminalMessage);
-bridge.on('exodus:state', updateExodusAuthorization);
 bridge.on('navigation', state => {
   const tab = tabs.find(item => item.id === state.id); if (!tab) return;
   const { cwd, worldRoot } = tab;
@@ -4553,7 +4545,7 @@ function ownsNativeKey(event) {
 function keysBlocked(event, overlay = document.querySelector('dialog[open]')) {
   const tab = active();
   return !tab || event.defaultPrevented || event.isComposing || !!overlay
-    || event.target.id === 'workspace-password' || event.target.closest('#language-popover')
+    || event.target.closest('#language-popover')
     || (event.key === 'Tab' && !(event.ctrlKey || event.metaKey))
     || (typeof $('#directory-menu').showPopover === 'function' && !!document.querySelector('.directory-menu:popover-open'));
 }

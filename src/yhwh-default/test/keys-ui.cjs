@@ -36,9 +36,10 @@ const path = require('node:path');
     assert.equal(await rail.getByRole('button', { name: 'ls', exact: true }).textContent(), 'ls');
     assert.equal(await rail.locator('[data-command=margins], [data-command=inbox], [data-command=focus-document]').count(), 0);
     const shortcutsButton = page.locator('.titlebar').getByRole('button', { name: 'alias · Keyboard shortcuts', exact: true });
-    assert.equal(await shortcutsButton.locator('kbd').textContent(), 'F1');
-    await shortcutsButton.click();
+    assert.equal(await shortcutsButton.count(), 0);
+    await page.keyboard.press('F12');
     const hotkeysSearch = page.getByRole('searchbox', { name: 'Search commands or shortcuts' });
+    await hotkeysSearch.waitFor();
     const hotkeysRow = page.locator('[data-key-command=hotkeys]');
     assert.deepEqual((await hotkeysRow.locator('[data-edit-key]').evaluateAll(keys => keys.map(key => key.dataset.editKey))).sort(),
       ['alt/shift/slash', 'ctrl/alt/shift/k', 'ctrl/shift/slash', 'f1', 'f12']);

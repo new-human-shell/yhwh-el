@@ -35,7 +35,6 @@
         </div>
       </div>
       <button type="button" id="var-button" data-command="var-directory" aria-label="/var" aria-describedby="inbox-count" aria-haspopup="menu" aria-controls="var-menu" aria-expanded="false">/var<span id="inbox-count"></span></button>
-      <button type="button" class="shortcut-trigger" data-command="help" data-shortcut-label="alias" aria-label="alias · Keyboard shortcuts">alias <kbd aria-hidden="true" hidden></kbd></button>
       <button id="profile-avatar" type="button" data-command="profiles" aria-label="Profiles"><img class="profile-picture" alt=""></button>
       <label class="developer-mode" title="χρ user mode / ιχ developer mode">
         <input id="developer-mode" type="checkbox" aria-label="Developer mode" autocomplete="off">
@@ -164,7 +163,20 @@
     </div>
   </footer>
   <div id="var-menu" class="directory-menu" popover="auto" role="menu" aria-label="/var"></div>
-  <dialog id="dialog"></dialog><div id="toast" role="status" aria-live="polite"></div>
+  <dialog id="dialog"></dialog>
+  <dialog id="exodus-auth-dialog" aria-labelledby="exodus-auth-title">
+    <form id="exodus-auth-form" method="dialog">
+      <h2 id="exodus-auth-title">Enter Exodus mode?</h2>
+      <label for="exodus-password">Password:</label>
+      <input id="exodus-password" type="password" autocomplete="off" aria-describedby="exodus-auth-status" autofocus>
+      <p id="exodus-auth-status" role="status"></p>
+      <div class="exodus-auth-actions">
+        <button type="button" data-exodus-cancel>Cancel</button>
+        <button type="submit">Enter</button>
+      </div>
+    </form>
+  </dialog>
+  <div id="toast" role="status" aria-live="polite"></div>
   <output id="interface-zoom" popover="manual" aria-label="Interface zoom"></output>
   <style id="user-theme"></style>
   <script type="module" src="../../var/tmp/yhwh/default/ui/renderer.js"></script>

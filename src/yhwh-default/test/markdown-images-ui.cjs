@@ -273,29 +273,10 @@ async function main() {
       console.log('✓ Files location uses the shell for PWD, substitution and quoting and preserves literal spaces');
     }
     await run('settings');
-    const questions = page.locator('dialog[open] [data-category="questions"]');
-    await questions.getByText('Hey You! Click Me. ⚠️', { exact: true }).waitFor();
-    await questions.click();
-    await page.getByText('Do nothing', { exact: true }).click();
-    await run('settings');
-    await questions.click();
-    if (process.platform !== 'win32') {
-      await page.getByText('Set it to somewhere else', { exact: true }).click();
-      await page.getByLabel('Directory path', { exact: true }).fill(JSON.stringify(extra));
-      await page.getByLabel('Directory path', { exact: true }).press('Enter');
-      await page.getByText('No questions right now.', { exact: true }).waitFor();
-      await page.keyboard.press('Escape');
-      await terminalRun(`export PREFIX=${JSON.stringify(env.PREFIX)}`);
-      await page.waitForFunction(async missing =>
-        await window.yhwh.call('shell:prefix', window.YHWH.active().id, 'image-warning') === missing, env.PREFIX);
-      await run('settings');
-      await questions.click();
-    }
-    await page.getByText('Set it to ~/.global', { exact: true }).click();
-    await page.getByText('No questions right now.', { exact: true }).waitFor();
-    assert.match(await fs.readFile(path.join(temp, '.global/etc/rc'), 'utf8'), /^export PREFIX=/m);
+    const settings = page.locator('#dialog');
+    await settings.getByRole('heading', { name: '/etc', exact: true }).waitFor();
+    assert.equal(await settings.getByRole('button', { name: /Hey You! Click Me\./ }).count(), 0);
     await page.keyboard.press('Escape');
-    console.log('✓ settings detects invalid PREFIX, preserves it on dismissal, and repairs it on request');
 
     const sinai = path.resolve(__dirname, '../../../mnt/sinai');
     const shortcut = path.join(sinai, 'media', 'On The Lamb');

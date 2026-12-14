@@ -1,12 +1,9 @@
 const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-const { createServer } = require('node:net');
-const { spawnSync } = require('node:child_process');
-const { quote } = require('../../lib/shell.cjs');
+const { spawn } = require('node:child_process');
 
-const supportedShell = name => /^(?:bash|zsh|fish|sh|dash|ash|ksh)$/.test(name);
 const unavailable = message => ({ state: 'unavailable', message });
+const idle = () => ({ state: 'idle' });
+const ready = () => ({ state: 'ready' });
 let systemSudo;
 
 function trustedSudo() {
@@ -20,182 +17,68 @@ function trustedSudo() {
       // Exclude PATH, user binaries and packages without system privilege.
       if (!file.isFile() || file.uid !== 0 || (file.mode & 0o4022) !== 0o4000) continue;
       fs.accessSync(filename, fs.constants.X_OK);
-      const release = spawnSync(filename, ['-V'], { encoding: 'utf8', timeout: 1500, maxBuffer: 64 * 1024 });
-      const version = /^Sudo version (\d+)\.(\d+)\.(\d+)/m.exec(release.stdout || '');
-      const [major, minor, patch] = (version || []).slice(1).map(Number);
-      systemSudo = { filename, noUpdate: major > 1 || (major === 1 && (minor > 9 || (minor === 9 && patch >= 12))) };
+      systemSudo = filename;
       break;
     } catch {}
   }
   return systemSudo;
 }
 
-function foregroundShell(pid) {
-  // OSC prompt markers can also be written by commands running in the tty.
-  // Verify that the kernel has returned control of input to the shell.
-  if (process.platform === 'linux') {
-    try {
-      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
-      const fields = stat.slice(stat.lastIndexOf(') ') + 2).split(' ');
-      return Number(fields[2]) > 0 && Number(fields[4]) !== 0 && fields[2] === fields[5];
-    } catch { return false; }
-  }
-  if (process.platform === 'darwin') {
-    const result = spawnSync('/bin/ps', ['-p', String(pid), '-o', 'pgid=', '-o', 'tpgid='], { encoding: 'utf8', timeout: 300 });
-    const [group, foreground] = (result.stdout || '').trim().split(/\s+/);
-    return result.status === 0 && Number(group) > 0 && group === foreground;
-  }
-  return false;
+function validatePassword(filename, password, signal) {
+  return new Promise(resolve => {
+    // Validate with a fresh password under system policy. -k combined with
+    // -v ignores the existing sudo timestamp and leaves no new one behind.
+    const sudo = spawn(filename, ['-k', '-S', '-v'], {
+      cwd: '/', detached: true, stdio: ['pipe', 'ignore', 'ignore'], signal, timeout: 30000,
+    });
+    const input = Buffer.from(password + '\n');
+    let failed = false;
+    sudo.once('error', () => { failed = true; });
+    sudo.stdin.on('error', () => {});
+    sudo.once('close', code => {
+      input.fill(0);
+      if (signal.aborted) return resolve(idle());
+      if (failed || code === null) return resolve(unavailable('Unable to finish checking the password with system sudo.'));
+      resolve(code === 0 ? ready() : { state: 'denied', message: 'sudo authentication did not complete.' });
+    });
+    sudo.stdin.end(input, () => input.fill(0));
+  });
 }
 
-function createExodusTerminal({ sudo, write, interrupt, ready, flush, notify, shellQuote = quote }) {
-  let value = { state: 'idle' }, job, revokeRequested = false, mayHaveTicket = false, closeTimer, closing;
-  function report(state, message) {
-    value = message ? { state, message } : { state };
-    notify(value);
-    return value;
+function createExodusAuthorization({ sudo = trustedSudo, validate = validatePassword } = {}) {
+  let owner, attempt;
+
+  function revoke(id) {
+    if (id === undefined || owner === id) owner = undefined;
+    if (attempt && (id === undefined || attempt.id === id)) attempt.controller.abort();
+    return idle();
   }
-  function cleanup() {
-    job?.passwordSocket?.destroy();
-    job?.askpassServer?.close();
-    if (job?.directory) fs.rmSync(job.directory, { recursive: true, force: true });
-    job = null;
-  }
-  function completeClose() {
-    if (!closing) return;
-    clearTimeout(closeTimer);
-    const close = closing; closing = null; close();
-  }
-  function prompt() {
-    if (!job?.started || !ready()) return;
-    const { action, receipt, resolve } = job;
-    let success = false;
-    try { success = fs.readFileSync(receipt, 'utf8') === '0'; }
-    catch {}
-    cleanup();
-    if (action === 'revoke') {
-      mayHaveTicket = !success;
-      revokeRequested = false;
-      if (!success) report('idle', 'sudo did not confirm invalidation in this terminal.');
-      completeClose();
-    } else if (!revokeRequested) {
-      if (action === 'status' && !success) report('idle', 'The terminal’s sudo authorization expired.');
-      else if (success) report('ready', sudo.noUpdate ? undefined : 'Last sudo validation succeeded in this terminal. sudo will check it again when used.');
-      else report('denied', 'sudo authentication did not complete.');
+
+  async function request(id, action, password) {
+    if (action === 'revoke') return revoke(id);
+    if (action === 'status') return owner !== undefined && owner === id ? ready() : idle();
+    if (action !== 'authenticate') throw new Error('Unknown Exodus operation.');
+    if (typeof password !== 'string' || Buffer.byteLength(password) > 4096 || /[\0\r\n]/.test(password)) {
+      throw new Error('Enter a single line password.');
     }
-    resolve?.(value);
-  }
-  function dispatch() {
-    if (!ready() || (!job && !revokeRequested)) return false;
-    if (job?.receipt) return true;
-    if (!job && revokeRequested) {
-      revokeRequested = false;
-      job = { action: 'revoke' };
-    }
-    const current = job, { action } = current;
-    const flags = action === 'status' ? '-N -n -v >/dev/null 2>&1' : '-k >/dev/null 2>&1';
-    function failed() {
-      if (job !== current) return;
-      cleanup();
-      const result = report('unavailable', 'Unable to start sudo in this terminal.');
-      current.resolve?.(result);
-      completeClose();
-    }
-    function start(command) {
-      if (job !== current) return;
-      if (!ready()) { failed(); return; }
-      current.started = true;
-      if (action === 'authenticate') mayHaveTicket = true;
-      write(command);
-    }
+    const filename = sudo();
+    if (!filename) return unavailable('Exodus authorization requires system sudo on a local Unix host.');
+    if (attempt) return unavailable('A sudo password check is already running.');
+
+    owner = undefined;
+    const controller = new AbortController();
+    attempt = { id, controller };
     try {
-      current.directory = fs.mkdtempSync(path.join(os.tmpdir(), 'yhwh-exodus-'));
-      current.receipt = path.join(current.directory, 'status');
-      fs.closeSync(fs.openSync(current.receipt, 'wx', 0o600));
-      const receipt = shellQuote(current.receipt);
-      const outcome = `&& printf 0 > ${receipt} || printf 1 > ${receipt}`;
-      const command = shellQuote(sudo.filename);
-      if (action !== 'authenticate') start(`${command} ${flags} ${outcome}`);
-      else {
-        const helper = path.join(current.directory, 'askpass');
-        const socketPath = path.join(current.directory, 'socket');
-        const script = path.join(__dirname, 'exodus-askpass.cjs');
-        fs.writeFileSync(helper, `#!/bin/sh\nexec ${quote(process.execPath)} ${quote(script)} ${quote(socketPath)}\n`, { mode: 0o700 });
-        const server = current.askpassServer = createServer(socket => {
-          if (job !== current || !current.started || current.passwordSocket || revokeRequested) { socket.destroy(); return; }
-          current.passwordSocket = socket;
-          socket.on('error', () => socket.destroy());
-          socket.on('close', () => { if (current.passwordSocket === socket) current.passwordSocket = null; });
-          report('password');
-        });
-        server.on('error', failed);
-        server.listen(socketPath, () => {
-          try { start(`SUDO_ASKPASS=${shellQuote(helper)} ${command} -A -v ${outcome}`); }
-          catch { failed(); }
-        });
-      }
-    } catch { failed(); }
-    return true;
+      const validation = validate(filename, password, controller.signal);
+      password = undefined;
+      const result = await validation;
+      if (controller.signal.aborted) return idle();
+      if (result.state === 'ready') owner = id;
+      return result;
+    } finally { attempt = undefined; }
   }
-  function revoke() {
-    report('idle');
-    if (job && !job.started) {
-      job.resolve?.(value);
-      cleanup();
-    }
-    if (mayHaveTicket && job?.action !== 'revoke') revokeRequested = true;
-    if (job?.action === 'authenticate') {
-      job.passwordSocket?.destroy();
-      interrupt();
-    }
-    flush();
-    return value;
-  }
-  function request(action, password) {
-    if (closing) return unavailable('This terminal is closing.');
-    if (action === 'revoke') return revoke();
-    if (action === 'password') {
-      if (typeof password !== 'string' || Buffer.byteLength(password) > 4096 || /[\0\r\n]/.test(password)) {
-        throw new Error('Enter a single line password.');
-      }
-      const socket = job?.passwordSocket;
-      if (!socket || socket.destroyed || value.state !== 'password') return value;
-      job.passwordSocket = null;
-      socket.end(password + '\n');
-      return report('pending');
-    }
-    if (action === 'authenticate') {
-      if (!job && !revokeRequested) {
-        job = { action };
-        report('pending');
-        flush();
-      }
-      return value;
-    }
-    if (action !== 'status') throw new Error('Unknown Exodus operation.');
-    if (value.state !== 'ready' || !sudo.noUpdate) return value;
-    if (job?.action === 'status') return job.result;
-    if (!ready()) return unavailable('Wait for the terminal prompt to check its sudo authorization.');
-    const { promise, resolve } = Promise.withResolvers();
-    job = { action, resolve, result: promise };
-    flush();
-    return promise;
-  }
-  function close(terminate) {
-    if (closing) return;
-    if (!mayHaveTicket) { terminate(); return; }
-    closing = terminate;
-    closeTimer = setTimeout(completeClose, 1000);
-    if (!ready() && job?.action !== 'authenticate' && job?.action !== 'revoke') interrupt();
-    revoke();
-  }
-  function dispose() {
-    clearTimeout(closeTimer);
-    job?.resolve?.(unavailable('The terminal closed.'));
-    cleanup();
-  }
-  return { request, dispatch, prompt, close, dispose,
-    hidesOutput: () => Boolean(job?.started), ownsInput: () => job?.action === 'authenticate' };
+
+  return { request, revoke };
 }
 
-module.exports = { trustedSudo, supportedShell, foregroundShell, unavailable, createExodusTerminal };
+module.exports = { trustedSudo, unavailable, createExodusAuthorization };

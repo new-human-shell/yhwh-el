@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
-const { environmentFromShell, pathContext, prefixWarning, findDocumentImage } = require('../app/image-paths.cjs');
+const { environmentFromShell, pathContext, findDocumentImage } = require('../app/image-paths.cjs');
 
 test('image roots preserve the ordered configuration and expand PWD at lookup', () => {
   const root = path.resolve('fixture');
@@ -57,7 +57,4 @@ test('image lookup preserves direct links and uses each configured directory and
   assert.equal(await findDocumentImage('other.png', doc, context(environment).roots), extra);
   assert.equal(await findDocumentImage('fallback.png', doc, context(environment).roots), null);
   assert.equal(await findDocumentImage('fallback.png', doc, context({ ...environment, IMAGE_PATH: undefined }).roots), fallback);
-  assert.equal(await prefixWarning(context(environment), environment.PREFIX), null);
-  assert.equal(await prefixWarning(context({ PREFIX: 'missing' }), 'missing'), 'missing');
-  assert.equal(await prefixWarning(context({ PREFIX: '' }), ''), '');
 });

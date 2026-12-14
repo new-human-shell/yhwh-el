@@ -15,5 +15,5 @@ const callChannels = [
   'environment:get', 'environment:save',
   'binnamon:sync',
 ];
-const eventChannels = ['command', 'open', 'terminal', 'navigation', 'anchor-changed', 'directory-changed', 'binnamon:changed', 'error', 'song:state', 'merch:page', 'screen-recording:status', 'exodus:state'];
+const eventChannels = ['command', 'open', 'terminal', 'navigation', 'anchor-changed', 'directory-changed', 'binnamon:changed', 'error', 'song:state', 'merch:page', 'screen-recording:status'];
 module.exports = { callChannels, eventChannels };

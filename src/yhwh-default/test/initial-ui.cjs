@@ -33,7 +33,7 @@ const os=require('node:os');
       await settingsDialog.getByRole('heading', { name: '/etc', exact: true }).waitFor();
       const categories = settingsDialog.getByRole('navigation', { name: 'Settings categories' });
       assert.deepEqual(await categories.getByRole('button').allTextContents(),
-        ['Hey You! Click Me.', 'appearance', 'profiles', 'files', 'alias', 'panes', 'yhwh', 'presence', 'tty', 'actions', 'rc']);
+        ['appearance', 'profiles', 'files', 'panes', 'yhwh', 'presence', 'tty', 'actions', 'rc']);
       const appearance = categories.getByRole('button', { name: 'appearance', exact: true });
       const rc = categories.getByRole('button', { name: 'rc', exact: true });
       assert.equal(await appearance.evaluate(button => getComputedStyle(button).color), 'rgb(20, 160, 80)');

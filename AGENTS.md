@@ -18,6 +18,11 @@ the desktop variants. Keep the title bar's About action and layout.
 Use `YHWH` for the installed launcher and `YHWH Development` for the
 checkout launcher so Cinnamon can display each name directly.
 
+## About YHWH
+
+Exodus uses its own editable About copy from `etc/default/words.json`.
+Set its website link in the Exodus entry in `etc/default/levels.json`.
+
 ## Links in Markdown
 
 Live Preview and Reading follow a link on click or tap. Ctrl/Cmd-click
@@ -76,13 +81,11 @@ preview dialog. In Source, show the original markup throughout. Run
 `node src/tools/default/headless.cjs src/yhwh-default/test/markdown-images-ui.cjs`
 after building to exercise the On The Lamb trail and first-line embeds.
 
-Keep invalid `PREFIX` questions under **Hey You! Click Me.** in Settings.
-Save a confirmed correction as an ordinary export in the user's `~/.rc`
-and apply it to the current tab shell. Send path expressions explicitly
-submitted in Files location, Names and Places, the default directory, the
-search reference and the prefix repair to the configured shell. Accept
-ordinary file paths including spaces in those fields. Keep document lookups
-on the filesystem.
+Show invalid `PREFIX` paths and edit them in **env → Prefixes**. Send path
+expressions explicitly submitted in Files location, Names and Places, the
+default directory, the search reference and the environment editor to the
+configured shell. Accept ordinary file paths including spaces in those
+fields. Keep document lookups on the filesystem.
 
 Read the working bookmark with Bash's builtin `read` and batch completion
 names by kind in the prompt hook. Keep the live inventory available after
@@ -111,6 +114,17 @@ mode that opened tty. Run command-line agents in that shell. Keep Ctrl+P
 available throughout the work area. Keep display sizes under /etc and
 use the yhwh settings to control mail, media, merch, and house reminders.
 
+## Exodus entry
+
+Open the masked Sinai password dialog for desktop Exodus authorization.
+Use the Root wallpaper at `share/yhwh/assets/sinai.png` in the dialog.
+Validate through system sudo and keep the resulting grant in the app tab.
+Show the Exodus welcome and its OS pitch after authorization. Open a
+welcome tab when a document is already open so it stays available.
+Keep the `/mnt/sinai` file view behind its own confirmation. After
+`make build`, test with fixture credentials using
+`node src/tools/default/headless.cjs src/yhwh-default/test/exodus-auth-ui.cjs`.
+
 ## Song playback
 
 Keep the title-bar player for background audio. Show its loading icon until
@@ -125,8 +139,8 @@ players when the media pane is hidden.
 Use Left, Down, Up, Right and H, J, K, L as matching directions.
 Alt+Shift moves an existing divider by the configured pixel step and
 keeps focus. Ctrl+Shift steps Files or Terminal through hidden, split,
-and maximized. Keep these chords on the shared pane commands. Use
-Settings → Hotkeys to inspect and rebind each chord. Native desktop
+and maximized. Keep these chords on the shared pane commands. Open Hotkeys
+from **/lib** or **F12** to inspect and rebind each chord. Native desktop
 sessions forward the arrows by default.
 
 ## Root db

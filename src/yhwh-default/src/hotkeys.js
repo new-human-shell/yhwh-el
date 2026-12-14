@@ -16,7 +16,6 @@ export function mountHotkeys(root, { active, call, refresh, commands, escape, no
   const title = binding => names.get(hotkeyAction(binding.command)) || binding.command
     || ({ disabled: 'Disabled', exec: 'Executable', js: 'Custom module' })[binding.kind] || binding.kind;
   root.innerHTML = `
-    <h3>Hotkeys</h3>
     ${mobile ? '<p class="muted">Hotkeys use a hardware keyboard. Changes are saved in <code>/.rc</code>.</p>' : ''}
     <div class="key-toolbar">
       <input type="search" data-hotkey-search aria-label="Search commands or shortcuts" placeholder="Search commands or shortcuts…" spellcheck="false">
