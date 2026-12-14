@@ -18,6 +18,7 @@ const { binnamonWindowShape } = require('../../lib/binnamon-shape.mjs');
 
 const three = process.env.YHWH_INTERFACE === 'three';
 const development = process.env.YHWH_DESKTOP_FLAVOR === 'development';
+const desktopName = development ? 'yhwh-development.desktop' : 'yhwh.desktop';
 const binnamon = !three && process.env.BINNAMON_SESSION === '1';
 const qde = !three && process.env.QDE_MINIMAL === '1';
 const customFrame = !three && !binnamon && !qde;
@@ -85,7 +86,7 @@ mkdirSync(userData, { mode: 0o700, recursive: true });
 app.setPath(ui("userdata"), userData);
 app.setName(ui("yhwh"));
 if (process.platform === 'linux') {
-  app.setDesktopName(development ? 'yhwh-development.desktop' : 'yhwh.desktop');
+  app.setDesktopName(desktopName);
   app.commandLine.appendSwitch('class', development ? 'yhwh-development' : 'yhwh');
 }
 
@@ -182,6 +183,16 @@ async function launch() {
   }
   if (maximized) window.maximize();
   installDbWebsiteGuests(window.webContents, url => [...dbTabs.values()].some(db => db.isWebsiteURL(url)));
+  const { webContents } = window;
+  // The local HTML has no web referrer. Identify this app to the embedded player.
+  webContents.session.webRequest.onBeforeSendHeaders({ urls: ['https://www.youtube.com/embed/*'] }, (request, done) => {
+    const { requestHeaders } = request;
+    if (request.webContentsId === webContents.id && request.resourceType === 'subFrame'
+        && !Object.keys(requestHeaders).some(name => name.toLowerCase() === 'referer')) {
+      requestHeaders.Referer = `https://${desktopName}/`;
+    }
+    done({ requestHeaders });
+  });
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('did-start-navigation', event => {

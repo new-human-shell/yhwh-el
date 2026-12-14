@@ -61,7 +61,7 @@ function createModeSongs(publish) {
         else queued.push(message);
       },
     };
-    state = { id, repeat, paused: false, position: 0, duration: 0 };
+    state = { id, repeat, paused: false, loading: true, position: 0, duration: 0 };
     publish(state);
 
     function finish(error) {
@@ -83,6 +83,8 @@ function createModeSongs(publish) {
       reader.on('line', line => {
         if (current !== playback) return;
         const { event, name, data, reason } = JSON.parse(line);
+        if (event === 'start-file') update({ loading: true });
+        if (event === 'playback-restart' || (event === 'file-loaded' && state.paused)) update({ loading: false });
         if (event === 'end-file' && reason === 'error') {
           const track = playlist.find(track => track.id === state.id);
           publish({ ...state, error: `Could not play ${track.label}.` });

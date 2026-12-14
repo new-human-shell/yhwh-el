@@ -62,6 +62,13 @@ function songCatalog(id) {
 
 const songStart = song => Number(new URL(song).searchParams.get('t')?.replace(/s$/, '')) || 0;
 
+function youtubeVideoId(song) {
+  if (!URL.canParse(song)) return;
+  const url = new URL(song);
+  const id = url.searchParams.get('v');
+  if (url.origin === 'https://www.youtube.com' && url.pathname === '/watch' && /^[\w-]{11}$/.test(id)) return id;
+}
+
 function editionState(value) {
   // The previous premium slot carries over to 曰. The older 120 slot
   // continues to select Exodus.
@@ -97,4 +104,4 @@ function addressCopy(text, level, nameIndex = 0) {
   return names ? text?.replace(/\bAbe\b/gi, () => names[nameIndex % names.length]) : text;
 }
 
-module.exports = { levels, stripe, welcomeHeading, levelAt, themeEnergy, freeEnergy, freeMaximum, unlockedLevels, songs, modeSongPlaylist, songCatalog, songStart, editionState, nextUpgrade, unstealUpgrade, createLevelAsides, addressCopy };
+module.exports = { levels, stripe, welcomeHeading, levelAt, themeEnergy, freeEnergy, freeMaximum, unlockedLevels, songs, modeSongPlaylist, songCatalog, songStart, youtubeVideoId, editionState, nextUpgrade, unstealUpgrade, createLevelAsides, addressCopy };

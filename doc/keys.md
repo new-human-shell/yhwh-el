@@ -231,9 +231,10 @@ whose shell files you trust. The existing `yhwh_cd` function runs afterward.
 Ctrl+B cycles the terminal through hidden, the tab's last split height, and
 vertically maximized. In Markdown editors, Ctrl+B applies bold formatting.
 Ctrl+Shift+B shows the terminal at full height in the main area. Press it again
-to hide the terminal. Ctrl+Shift+E and Ctrl+F both cycle Files through hidden,
-the tab's small left pane, and maximized. Ctrl+D stays with the focused
-application. F3 opens text search in the editor. The PDF toolbar has **Find in PDF**.
+to hide the terminal. Ctrl+Shift+E cycles Files through hidden, the tab's
+small left pane, and maximized. Ctrl+F opens search in a focused PDF
+preview and cycles Files elsewhere. Ctrl+D stays with the focused
+application. F3 opens text search in the editor.
 On Android and iOS, the vertical arrows size the built-in sh when used with
 a hardware keyboard.
 Ctrl+Shift+F hides both panes to expand the focus area. Press it again to restore

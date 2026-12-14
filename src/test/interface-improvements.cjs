@@ -177,7 +177,7 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   assert.equal(await page.evaluate(() => window.YHWH.active().config.values.pdf_open), 'preview');
   assert.match(await fs.readFile(note, 'utf8'), /Preserve this draft/);
   await open(path.join(directory, 'preview.pdf'));
-  await page.waitForFunction(() => document.querySelector('.viewer-pdf details pre')?.textContent.includes('YHWH PDF preview'));
+  await page.waitForFunction(() => document.querySelector('.viewer-pdf .pdf-text-layer')?.textContent.includes('YHWH PDF preview'));
   await page.screenshot({ path: path.join(artifacts, '13-pdf-viewer.png') });
   await open(path.join(directory, 'scroll.pdf'));
   await require('./interface-improvements-2.cjs').pdf({ page, artifacts });

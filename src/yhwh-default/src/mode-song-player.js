@@ -1,4 +1,4 @@
-import { createElement, GripVertical, Pause, Play, Repeat, Repeat1, Shuffle, SquarePlay } from 'lucide';
+import { createElement, GripVertical, LoaderCircle, Pause, Play, Repeat, Repeat1, Shuffle } from 'lucide';
 import { levels, songs } from '../../lib/levels.cjs';
 import { songRepeatModes } from '../../lib/song-playback.cjs';
 
@@ -59,42 +59,39 @@ function installWidthGrip(grip, position) {
   }).observe(position);
 }
 
-export function createModeSongPlayer(host, { send, openVideo, notice, setCommand }) {
+export function createModeSongPlayer(host, { send, notice, setCommand }) {
   const play = host.querySelector('#mode-song');
   const controls = host.querySelector('#mode-song-controls');
   const repeatButton = host.querySelector('#mode-song-repeat');
   const position = host.querySelector('#mode-song-position');
-  const video = host.querySelector('#mode-song-video');
   let level, state, command;
   let repeat = 'all';
   const playingTrack = () => songs.find(track => track.id === state?.id);
 
   installWidthGrip(host.querySelector('#mode-song-width'), position);
-  setIcon(video, SquarePlay);
-  video.onclick = () => {
-    const track = playingTrack();
-    if (track) openVideo(track).catch(error => notice(error.message));
-  };
 
   function describePosition() {
     const duration = state?.duration;
-    const progress = duration ? `${time(Number(position.value))} of ${time(duration)}` : 'Loading song…';
+    const progress = !state?.loading && duration ? `${time(Number(position.value))} of ${time(duration)}` : 'Loading song…';
     position.title = progress;
     position.setAttribute('aria-valuetext', progress);
   }
 
   function render() {
     const track = state ? playingTrack() : level;
-    const verb = state ? (state.paused ? 'Resume' : 'Pause') : 'Play';
+    const loading = Boolean(state?.loading);
+    const verb = loading ? 'Loading' : state ? (state.paused ? 'Resume' : 'Pause') : 'Play';
     const modeSong = track && levels.some(mode => mode.id === track.id);
-    const label = track?.song || track?.asset ? `${verb} ${track.label}${modeSong ? ' YHWH song' : ''}` : '';
+    const label = track?.song || track?.asset ? `${verb} ${track.label}${modeSong ? ' YHWH song' : ''}${loading ? '…' : ''}` : '';
     if (command !== label) {
       command = label;
       play.hidden = !label;
+      play.disabled = loading;
       play.title = label;
       play.setAttribute('aria-label', label);
-      setIcon(play, verb === 'Pause' ? Pause : Play);
-      setCommand(label, Boolean(state));
+      play.setAttribute('aria-busy', String(loading));
+      setIcon(play, loading ? LoaderCircle : verb === 'Pause' ? Pause : Play);
+      setCommand(loading ? '' : label, Boolean(state));
     }
     play.setAttribute('aria-expanded', String(Boolean(state)));
     controls.hidden = !state;
@@ -107,7 +104,7 @@ export function createModeSongPlayer(host, { send, openVideo, notice, setCommand
       setIcon(repeatButton, repeatIcons[repeat]);
     }
     const { duration, position: elapsed } = state;
-    position.disabled = duration === 0;
+    position.disabled = loading || duration === 0;
     position.max = String(duration || 1);
     if (!position.matches(':active')) position.value = String(elapsed);
     describePosition();
@@ -123,9 +120,9 @@ export function createModeSongPlayer(host, { send, openVideo, notice, setCommand
 
   return {
     track: playingTrack,
-    select: id => send('select', level.id, repeat, id),
     pause: () => state && !state.paused ? send('pause') : Promise.resolve(),
     toggle() {
+      if (state?.loading) return;
       if (state) return send('toggle');
       if (level?.song) return send('start', level.id, repeat);
     },

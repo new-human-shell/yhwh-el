@@ -31,6 +31,7 @@ export function unlockedLevels(energy: number): Level[];
 export function modeSongPlaylist(id: string, startId?: string): Song[];
 export function songCatalog(id: string): Song[];
 export function songStart(song: string): number;
+export function youtubeVideoId(song?: string): string | undefined;
 export function editionState(value?: unknown): EditionState;
 export function nextUpgrade(unlocked: number): (Level & { offer: NonNullable<Level['offer']> }) | undefined;
 export function unstealUpgrade(value: EditionState): EditionState | undefined;

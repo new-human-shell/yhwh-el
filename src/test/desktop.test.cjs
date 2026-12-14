@@ -24,6 +24,7 @@ test('desktop installs coexist, request the configured launch directory, and pre
       await installDesktop(mode, prefix); // Updating an unmodified installation is idempotent.
       const desktop = path.join(data, 'applications', `${id}.desktop`);
       const entry = await fs.readFile(desktop, 'utf8');
+      assert.equal(entry.match(/^Name=(.+)$/m)?.[1], mode === 'develop' ? 'YHWH Development' : 'YHWH');
       assert.match(entry, /Terminal=false/);
       assert.ok(entry.includes('and %%/yhwh/'));
       assert.ok(entry.includes(`Icon=${data}/icons/hicolor/scalable/apps/${id}.svg`));

@@ -1,12 +1,19 @@
+import { createElement, ExternalLink, Maximize, Share } from 'lucide';
 import { mountPDF } from './pdf-viewer.js';
 import { mountVideo } from './video-player.js';
 import { videoActionForKey } from '../../lib/video-keys.cjs';
 import { registerWheelZoom } from './wheel-zoom.js';
 
-function button(label, action, text = label) {
+function button(label, action, content = label) {
   const control = document.createElement('button');
   control.type = 'button';
-  control.textContent = text;
+  if (typeof content === 'string') control.textContent = content;
+  else {
+    const icon = createElement(content);
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('focusable', 'false');
+    control.append(icon);
+  }
   control.title = label;
   control.setAttribute('aria-label', label);
   control.onclick = action;
@@ -57,12 +64,17 @@ export function mountViewer(host, file, { source, external, adjacent, mobile, cl
   function viewerActions() {
     const actions = document.createElement('div');
     actions.className = 'viewer-actions';
-    actions.append(button('Fullscreen', toggleFullscreen),
-      button(mobile ? 'Open or share' : 'Open in system app', external));
+    const compact = file.viewer === 'pdf';
+    const systemIcon = mobile ? Share : ExternalLink;
+    actions.append(button('Fullscreen', toggleFullscreen, compact ? Maximize : undefined),
+      button(mobile ? 'Open or share' : 'Open in system app', external, compact ? systemIcon : undefined));
     tools.append(actions);
   }
 
   if (file.viewer === 'pdf') {
+    tools.classList.add('pdf-toolbar');
+    tools.setAttribute('role', 'group');
+    tools.setAttribute('aria-label', 'PDF controls');
     viewerActions();
     mountPDF(root, file, { signal, heading, tools, setKeyHandler: fn => { handleKey = fn; }, button })
       .catch(failure => error(`PDF preview unavailable. ${failure.message}`));

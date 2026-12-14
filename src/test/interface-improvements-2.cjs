@@ -17,6 +17,7 @@ exports.pdf = async function ({ page, artifacts }) {
   await search.press('Escape');
   await page.keyboard.press('Home');
   await page.waitForFunction(() => document.querySelector('[aria-label="PDF page"]').value === '1');
+  await zoom.selectOption('1');
 
   const titlebar = page.locator('.titlebar');
   const titlebarHeight = await titlebar.evaluate(el => el.getBoundingClientRect().height * devicePixelRatio);
@@ -55,7 +56,7 @@ exports.pdf = async function ({ page, artifacts }) {
   const current = await page.locator('[aria-label="PDF page"]').inputValue();
   await page.waitForFunction(number => document.querySelector(`.pdf-page[data-page="${number}"] canvas`), current);
   await page.locator('[aria-label="PDF page"]').fill('8'); await page.locator('[aria-label="PDF page"]').press('Enter');
-  await page.waitForFunction(() => document.querySelector('.pdf-page[data-page="8"] pre')?.textContent.includes('page 8'));
+  await page.waitForFunction(() => document.querySelector('.pdf-page[data-page="8"] .pdf-text-layer')?.textContent.includes('page 8'));
   assert.equal(await page.locator('[aria-label="Next PDF page"]').isDisabled(), true);
   assert.ok(await page.locator('.pdf-page canvas').count() < 8, 'Distant canvases are released');
   const before = await page.locator('.pdf-page[data-page="8"]').evaluate(el => el.getBoundingClientRect().width);

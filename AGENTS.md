@@ -15,6 +15,9 @@ window icon, and `𐤉𐤄𐤅𐤄` for the title bar. Edit the launcher artwork
 `share/yhwh/assets/icon.svg` and run `node src/tools/icons.cjs` to export
 the desktop variants. Keep the title bar's About action and layout.
 
+Use `YHWH` for the installed launcher and `YHWH Development` for the
+checkout launcher so Cinnamon can display each name directly.
+
 ## Links in Markdown
 
 Live Preview and Reading follow a link on click or tap. Ctrl/Cmd-click
@@ -47,6 +50,12 @@ hints backed by an available grammar. Register new grammars in
 and preserve its encoding on save. Keep explicit media previews, Markdown
 modes and embeds, and Root db artifacts available. Run the shared backend
 tests and the workspace preview UI test in El and Three after changes.
+
+Keep PDF previews as reading surfaces. Use the tab for the filename and
+one compact toolbar for navigation, zoom, outline, search, and viewer
+actions. Fit the page to the available pane on open. Keep Fit width and
+fullscreen within reach and preserve selectable text in the page itself.
+Keep Ctrl+F on PDF search while the viewer has focus.
 
 ## Images in Markdown
 
@@ -101,6 +110,15 @@ live shell and its scrollback when switching modes. Ctrl+G returns to the
 mode that opened tty. Run command-line agents in that shell. Keep Ctrl+P
 available throughout the work area. Keep display sizes under /etc and
 use the yhwh settings to control mail, media, merch, and house reminders.
+
+## Song playback
+
+Keep the title-bar player for background audio. Show its loading icon until
+mpv starts playback. Open song videos through `/media`, above the thumbnail
+grid. Use the current audio track or the first song in the mode's catalog.
+Use the video ID in each YouTube URL for its embed and thumbnail. For a
+bundled video, keep a JPEG still with the same basename. Release embedded
+players when the media pane is hidden.
 
 ## Pane shortcuts
 

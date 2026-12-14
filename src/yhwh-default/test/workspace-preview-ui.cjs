@@ -136,6 +136,20 @@ async function verify(interfaceName) {
     await page.getByRole('button', { name: 'Discard', exact: true }).click();
     const pdfPages = page.getByRole('region', { name: 'PDF pages' });
     await pdfPages.locator('canvas').first().waitFor();
+    assert.equal(await page.locator('#title-row').isVisible(), false);
+    assert.equal(await page.locator('#document > .document-toolbar').isVisible(), false);
+    assert.equal(await page.getByLabel('PDF zoom').inputValue(), 'page');
+    assert.equal(await pdfPages.evaluate(pages => {
+      const cover = pages.querySelector('.pdf-page-image');
+      const spareWidth = pages.clientWidth - cover.offsetWidth;
+      const spareHeight = pages.clientHeight - cover.offsetHeight;
+      return spareWidth >= 0 && spareHeight >= 0 && Math.min(spareWidth, spareHeight) < 12;
+    }), true, 'The entire page fits and uses the available width or height');
+    await pdfPages.press('Control+f');
+    const pdfSearch = page.getByRole('searchbox', { name: 'Search PDF text' });
+    await pdfSearch.waitFor();
+    await pdfSearch.press('Escape');
+    await pdfSearch.waitFor({ state: 'hidden' });
     await systemOpens([pdf]);
     await row('manual').dblclick();
     await systemOpens([pdf, pdf]);

@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=YHWH
+Name=YHWH Development
 Comment=The living checkout. Guess who's back, Abe.
 Exec=@EXEC@
 TryExec=@NODE@

@@ -1,4 +1,7 @@
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Search, X } from 'lucide';
 import { registerWheelZoom } from './wheel-zoom.js';
+
+const zoomLevels = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
 // Shared, read-only PDF preview. PDF scripts are never run.
 export async function mountPDF(root, file, { signal, heading, tools, setKeyHandler, button }) {
@@ -34,20 +37,24 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
   const pdf = await task.promise; if (signal.aborted) return;
   if (passwordForm.contains(document.activeElement)) root.focus({ preventScroll: true });
   passwordForm.remove();
-  const previous = document.createElement('button'); previous.textContent = '←'; previous.setAttribute('aria-label', 'Previous PDF page');
-  const next = document.createElement('button'); next.textContent = '→'; next.setAttribute('aria-label', 'Next PDF page');
+  const previous = button('Previous PDF page', () => goTo(current - 1), ChevronLeft);
+  const next = button('Next PDF page', () => goTo(current + 1), ChevronRight);
   const pageInput = document.createElement('input'); pageInput.type = 'number'; pageInput.min = 1; pageInput.max = pdf.numPages; pageInput.value = 1; pageInput.setAttribute('aria-label', 'PDF page');
+  pageInput.style.setProperty('--page-digits', String(pdf.numPages).length);
   const count = document.createElement('span'); count.textContent = `/ ${pdf.numPages}`;
+  const navigation = document.createElement('div');
+  navigation.className = 'pdf-page-nav';
+  navigation.append(previous, pageInput, count, next);
   const zoom = document.createElement('select'); zoom.setAttribute('aria-label', 'PDF zoom');
-  for (const value of [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3]) {
+  zoom.add(new Option('Fit page', 'page'));
+  zoom.add(new Option('Fit width', 'width'));
+  zoom.add(new Option('Actual size', 'actual'));
+  for (const value of zoomLevels) {
     zoom.add(new Option(`${Math.round(value * 100)}%`, value));
   }
-  zoom.add(new Option('Actual size', 'actual'));
-  zoom.add(new Option('Fit width', 'width'));
-  zoom.add(new Option('Fit page', 'page'));
-  zoom.value = '1';
-  const findToggle = button('Find in PDF', () => openFind());
-  tools.prepend(previous, pageInput, count, next, zoom, findToggle);
+  const findToggle = button('Find in PDF', () => openFind(), Search);
+  findToggle.setAttribute('aria-expanded', 'false');
+  tools.prepend(navigation, zoom, findToggle);
   const findBar = document.createElement('form');
   findBar.className = 'viewer-tools pdf-find';
   findBar.hidden = true;
@@ -57,9 +64,9 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
   search.setAttribute('aria-label', 'Search PDF text');
   const result = document.createElement('output');
   result.setAttribute('aria-live', 'polite');
-  const previousMatch = button('Previous match', () => find(-1), '↑');
-  const nextMatch = button('Next match', () => find(1), '↓');
-  findBar.append(search, previousMatch, nextMatch, result, button('Close PDF search', closeFind, '×'));
+  const previousMatch = button('Previous match', () => find(-1), ChevronUp);
+  const nextMatch = button('Next match', () => find(1), ChevronDown);
+  findBar.append(search, previousMatch, nextMatch, result, button('Close PDF search', closeFind, X));
   root.append(findBar);
   const scroller = document.createElement('div'); scroller.className = 'pdf-pages'; scroller.tabIndex = 0;
   scroller.setAttribute('role', 'region'); scroller.setAttribute('aria-label', 'PDF pages'); root.append(scroller);
@@ -69,21 +76,22 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
     const element = document.createElement('figure'); element.className = 'pdf-page'; element.dataset.page = index + 1;
     element.setAttribute('aria-label', `Page ${index + 1}`);
     const placeholder = document.createElement('div'); placeholder.className = 'pdf-page-image';
-    const text = document.createElement('details'), summary = document.createElement('summary'), content = document.createElement('pre');
-    summary.textContent = `Page ${index + 1} text`; text.append(summary, content); element.append(placeholder, text); scroller.append(element);
-    return { element, placeholder, content, size: initialSize, rendered: false, number: index + 1 };
+    element.append(placeholder); scroller.append(element);
+    return { element, placeholder, size: initialSize, rendered: false, number: index + 1 };
   });
-  let current = 1, scale, pixelRatio, drawing = false, pending = false;
+  let current = 1, scale, pixelRatio, pageInset, percentBase, drawing = false, pending = false;
   let searchRevision = 0, queried = '', matches = [], matchIndex = -1, revealMatch = false, searchTimer;
   signal.addEventListener('abort', () => clearTimeout(searchTimer), { once: true });
   const plainText = items => items.map(part => part.str + (part.hasEOL ? '\n' : '')).join('');
   const normalizedText = text => text.replace(/\s/g, ' ').toLowerCase();
   function openFind() {
     findBar.hidden = false;
+    findToggle.setAttribute('aria-expanded', 'true');
     search.focus(); search.select();
   }
   function closeFind() {
     findBar.hidden = true;
+    findToggle.setAttribute('aria-expanded', 'false');
     resetFind();
     scroller.focus({ preventScroll: true });
   }
@@ -216,7 +224,6 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
           if (signal.aborted || mine !== generation) { pending = true; break; }
           item.rendered = true;
           item.textSpans = layer;
-          item.content.textContent = plainText(text.items);
           if (item.number === matches[matchIndex]?.page) markMatch(item);
           page.cleanup(); heading.hidden = true;
         }
@@ -228,12 +235,13 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
   function goTo(number) {
     current = Math.max(1, Math.min(pdf.numPages, Math.trunc(number) || 1));
     const element = pages[current - 1].element;
-    scroller.scrollTop += (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / scrollUnit() - 8;
+    scroller.scrollTop += (element.getBoundingClientRect().top - scroller.getBoundingClientRect().top) / scrollUnit() - pageInset;
     controls(); redraw();
   }
   pdf.getOutline().then(items => {
     if (signal.aborted || !items?.length) return;
     const outline = document.createElement('select');
+    outline.className = 'pdf-outline';
     outline.setAttribute('aria-label', 'PDF outline');
     outline.add(new Option('Outline', ''));
     const destinations = [];
@@ -250,8 +258,9 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
     if (!destinations.length) return;
     outline.onchange = async () => {
       if (!outline.value) return;
+      const destination = destinations[Number(outline.value)];
+      outline.value = '';
       try {
-        const destination = destinations[Number(outline.value)];
         const [page] = typeof destination === 'string' ? await pdf.getDestination(destination) || [] : destination;
         const index = Number.isInteger(page) ? page : page && await pdf.getPageIndex(page);
         if (!signal.aborted && Number.isInteger(index)) goTo(index + 1);
@@ -265,7 +274,6 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
     else if (visible.length) current = visible[0].number;
     controls(); redraw();
   };
-  previous.onclick = () => goTo(current - 1); next.onclick = () => goTo(current + 1);
   pageInput.onchange = () => { goTo(Number(pageInput.value)); pageInput.value = current; };
   pageInput.onkeydown = event => {
     if (event.key !== 'Enter') return;
@@ -274,11 +282,14 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
     scroller.focus({ preventScroll: true });
   };
   function resize(pointer) {
-    if (!scroller.clientWidth) return;
-    const fitWidth = Math.max(100, scroller.clientWidth - 16) / initialSize.width;
-    const fitHeight = Math.max(100, scroller.clientHeight - 48) / initialSize.height;
+    if (!scroller.clientWidth || !scroller.clientHeight) return;
+    const { paddingTop, paddingRight, paddingBottom, paddingLeft } = getComputedStyle(scroller);
+    pageInset = parseFloat(paddingTop);
+    const fitWidth = Math.max(1, scroller.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)) / initialSize.width;
+    const fitHeight = Math.max(1, scroller.clientHeight - pageInset - parseFloat(paddingBottom)) / initialSize.height;
+    percentBase = Math.min(1, fitWidth);
     const nextScale = { actual: 1, width: fitWidth, page: Math.min(fitWidth, fitHeight) }[zoom.value]
-      ?? Number(zoom.value) * Math.min(1, fitWidth);
+      ?? Number(zoom.value) * percentBase;
     const unit = scrollUnit();
     const nextPixelRatio = Math.min((devicePixelRatio || 1) * unit, 2);
     if (nextScale === scale && nextPixelRatio === pixelRatio) return;
@@ -297,15 +308,17 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
     } else goTo(current);
   }
   function stepZoom(direction, pointer) {
-    const next = Math.max(0, Math.min(10, (zoom.selectedIndex > 10 ? 3 : zoom.selectedIndex) + direction));
-    if (next === zoom.selectedIndex) return;
-    zoom.selectedIndex = next;
+    const level = scale / percentBase;
+    const next = direction > 0 ? zoomLevels.find(value => value > level + 0.001)
+      : zoomLevels.findLast(value => value < level - 0.001);
+    if (next === undefined) return;
+    zoom.value = String(next);
     resize(pointer);
   }
   registerWheelZoom(scroller, stepZoom);
   zoom.onchange = () => resize();
   setKeyHandler(event => {
-    if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === 'f') {
+    if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
       if (!event.repeat) openFind();
       return true;
     }
@@ -323,11 +336,12 @@ export async function mountPDF(root, file, { signal, heading, tools, setKeyHandl
       case ' ': scroller.scrollTop += scroller.clientHeight * (event.shiftKey ? -.9 : .9); break;
       case '+': case '=': stepZoom(1); break;
       case '-': stepZoom(-1); break;
-      case '0': zoom.value = '1'; resize(); break;
+      case '0': zoom.value = 'page'; resize(); break;
       default: return false;
     }
     return true;
   });
   observer = new ResizeObserver(() => resize()); observer.observe(scroller);
+  heading.hidden = true;
   resize();
 }

@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { modeSongPlaylist, songCatalog } = require('../../lib/levels.cjs');
+const { modeSongPlaylist, songCatalog, youtubeVideoId } = require('../../lib/levels.cjs');
 
-test('the media catalog opens official Sabaton videos without adding them to background playback', () => {
+test('the media catalog keeps the official Sabaton videos out of background audio', () => {
   const catalog = songCatalog('genesis');
   const hosted = catalog.filter(track => track.external);
   assert.deepEqual(hosted.map(track => track.label), [
@@ -18,4 +18,8 @@ test('the media catalog opens official Sabaton videos without adding them to bac
   }
   assert.deepEqual(modeSongPlaylist('genesis'), catalog.filter(track => !track.external));
   assert.deepEqual(songCatalog('unknown').filter(track => track.external), hosted);
+  for (const track of catalog.filter(track => track.song)) {
+    assert.match(youtubeVideoId(track.song), /^[\w-]{11}$/);
+  }
+  assert.equal(youtubeVideoId('https://example.org/watch?v=NieC8KA0EvI'), undefined);
 });

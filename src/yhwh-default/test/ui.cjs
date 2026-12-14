@@ -33,7 +33,11 @@ function respond(name) {
 }
 createInterface({ input: socket }).on('line', line => {
   const [action, value, data] = JSON.parse(line).command;
-  if (action === 'observe_property') return respond(data);
+  if (action === 'observe_property') {
+    respond(data);
+    if (data === 'time-pos') setTimeout(() => event('playback-restart'), 750);
+    return;
+  }
   if (action === 'cycle') { properties[value] = !properties[value]; return respond(value); }
   if (action === 'set_property') { properties[value] = data; return respond(value); }
   if (action === 'playlist-move') {
@@ -50,10 +54,13 @@ createInterface({ input: socket }).on('line', line => {
       properties.path = songs[next % songs.length];
     }
     properties['time-pos'] = properties.path === exodus ? 140 : 0;
+    event('start-file');
     respond('path'); respond('duration');
+    event('playback-restart');
   }
   respond('time-pos');
 });
+function event(name) { socket.write(JSON.stringify({ event: name }) + '\\n'); }
 `, { mode: 0o755 });
 }
 
@@ -169,12 +176,16 @@ CONFIG
       const play = page.locator('#mode-song');
       const progress = page.getByRole('slider', { name: 'Song position' });
       const grip = page.getByRole('separator', { name: 'Song player width' });
-      const video = page.getByRole('button', { name: 'Open current song video' });
+      const playlistButton = page.getByRole('button', { name: '/media', exact: true });
+      const media = page.locator('.song-media-player');
       const repeat = page.locator('#mode-song-repeat');
       const playbackButton = (action, mode) => page.getByRole('button', { name: `${action} ${mode} YHWH song` });
       const originalTab = await page.evaluate(() => window.YHWH.active().id);
       const originalBox = await play.boundingBox();
       await playbackButton('Play', 'Genesis').click();
+      const loading = page.getByRole('button', { name: 'Loading Genesis YHWH song…' });
+      await loading.waitFor();
+      assert.equal(await loading.isDisabled(), true);
       await playbackButton('Pause', 'Genesis').waitFor();
       await page.waitForFunction(() => document.querySelector('#mode-song-position').value === '5');
       assert.deepEqual(await play.boundingBox(), originalBox);
@@ -205,6 +216,7 @@ CONFIG
       assert.ok((await progress.boundingBox()).width < narrowed.width);
       assert.equal(await page.evaluate(() => window.YHWH.tabs.length), 1);
       assert.equal(await page.locator('iframe').count(), 0);
+      assert.equal(await page.getByRole('button', { name: 'Open current song video' }).count(), 0);
       await run('new-tab');
       await playbackButton('Pause', 'Genesis').click();
       await playbackButton('Resume', 'Genesis').click();
@@ -222,33 +234,22 @@ CONFIG
       };
       assert.equal(await repeat.getAttribute('aria-label'), 'Repeat all');
       await advanceThrough(['Exodus']);
-      await app.evaluate(({ shell }) => {
-        globalThis.openSongLink = shell.openExternal;
-        shell.openExternal = async url => { globalThis.songVideo = url; };
-      });
-      try {
-        await video.click();
-        assert.equal(await app.evaluate(() => globalThis.songVideo), 'https://www.youtube.com/watch?v=NieC8KA0EvI&t=140s');
-        await playbackButton('Pause', 'Exodus').waitFor();
-        assert.equal(await progress.inputValue(), '0');
-      } finally {
-        await app.evaluate(({ shell }) => { shell.openExternal = globalThis.openSongLink; });
-      }
+      await playlistButton.click();
+      const exodusVideo = media.locator('iframe[title="Exodus"]');
+      await exodusVideo.waitFor();
+      const exodusURL = new URL(await exodusVideo.getAttribute('src'));
+      assert.equal(exodusURL.pathname, '/embed/NieC8KA0EvI');
+      assert.equal(exodusURL.searchParams.get('start'), '140');
+      await playbackButton('Resume', 'Exodus').waitFor();
+      await playlistButton.click();
+      await exodusVideo.waitFor({ state: 'detached' });
+      await playbackButton('Resume', 'Exodus').click();
+      await playbackButton('Pause', 'Exodus').waitFor();
       await advanceThrough(['Dawkins', 'Nietzsche', 'Samuel']);
       const playlist = modeSongPlaylist('genesis');
       const extra = playlist[5];
       await progress.press('End');
       await page.getByRole('button', { name: `Pause ${extra.label}`, exact: true }).waitFor();
-      await app.evaluate(({ shell }) => {
-        globalThis.openSongLink = shell.openExternal;
-        shell.openExternal = async url => { globalThis.songVideo = url; };
-      });
-      try {
-        await video.click();
-        assert.equal(await app.evaluate(() => globalThis.songVideo), extra.song);
-      } finally {
-        await app.evaluate(({ shell }) => { shell.openExternal = globalThis.openSongLink; });
-      }
       await repeat.click();
       assert.equal(await repeat.getAttribute('aria-label'), 'Repeat one');
       await progress.press('End');
@@ -279,27 +280,31 @@ CONFIG
       await run('stop-mode-songs');
       await playbackButton('Play', 'Genesis').waitFor();
       assert.equal(await progress.isVisible(), false);
-      assert.equal(await video.isVisible(), false);
-      const playlistButton = page.getByRole('button', { name: '/media', exact: true });
       await playlistButton.click();
       const picker = page.locator('#center-panels').getByRole('list', { name: 'Playlist' });
-      await picker.getByRole('button', { name: 'Astounding' }).waitFor();
+      const astounding = picker.getByRole('button', { name: 'Astounding', exact: true });
+      await astounding.waitFor();
       assert.equal(await playlistButton.getAttribute('aria-expanded'), 'true');
-      await picker.getByRole('button', { name: extra.label, exact: true }).click();
-      await page.getByRole('button', { name: `Pause ${extra.label}`, exact: true }).waitFor();
-      await page.keyboard.press('End');
-      assert.equal(await picker.getByRole('button', { name: /The Lion from the North/ })
-        .evaluate(button => document.activeElement === button), true);
-      await picker.getByRole('button', { name: 'Astounding', exact: true }).click();
-      const clip = page.locator('#center-panels video[aria-label=Astounding]');
+      assert.ok((await media.boundingBox()).y < (await picker.boundingBox()).y);
+      assert.equal(await picker.locator('img').count(), await picker.getByRole('button').count());
+      await astounding.press('End');
+      const last = picker.getByRole('button', { name: 'The Lion from the North — Sabaton', exact: true });
+      assert.equal(await last.evaluate(button => document.activeElement === button), true);
+      await last.press('Enter');
+      await media.locator('iframe[src*="/embed/KkszNmr6Qh0"]').waitFor();
+      assert.equal(await last.getAttribute('aria-current'), 'true');
+      await astounding.click();
+      const clip = media.locator('video[aria-label=Astounding]');
       await clip.waitFor();
       await page.waitForFunction(() => document.querySelector('video[aria-label=Astounding]')?.duration > 120);
-      await page.getByRole('button', { name: `Resume ${extra.label}`, exact: true }).waitFor();
+      await run('new-tab');
+      await clip.waitFor({ state: 'detached' });
+      await run('close-tab');
+      await clip.waitFor();
       await page.keyboard.press('Escape');
-      await picker.waitFor();
-      await playlistButton.click();
+      await picker.waitFor({ state: 'detached' });
       assert.equal(await playlistButton.getAttribute('aria-expanded'), 'false');
-      await run('stop-mode-songs');
+      console.log('✓ Audio loading and queue, embedded song videos, and thumbnail grid');
     }
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isFullScreen()), false);
     const windowManager = require('node:child_process').spawnSync('xprop', ['-root', '_NET_SUPPORTING_WM_CHECK'], { encoding: 'utf8' });

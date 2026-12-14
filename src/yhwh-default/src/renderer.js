@@ -67,7 +67,7 @@ import installMan from '../plugins/man/main.js';
 import { randomUUID } from '../../lib/random-uuid.mjs';
 import { watchMailActivity } from '../../lib/mail-activity.mjs';
 import { levels, songs, songCatalog, stripe, welcomeHeading, levelAt, freeEnergy, freeMaximum, themeEnergy, unlockedLevels, editionState, nextUpgrade, unstealUpgrade, createLevelAsides, addressCopy } from '../../lib/levels.cjs';
-import { mountSongPicker } from '../../lib/song-picker.mjs';
+import { mountSongMedia } from './song-media.js';
 import { createModeSongPlayer } from './mode-song-player.js';
 import { addGenesisTranslation } from '../../lib/genesis-inscription.mjs';
 import { addWelcomeBackground, genesisBackgrounds } from '../../lib/welcome-background.mjs';
@@ -202,10 +202,14 @@ const circusUI = createCircus(() => call('circus'));
 const tabs = [], commands = new Map(), listeners = new Map(), focusViews = new Map();
 const songPlayer = createModeSongPlayer($('#mode-song-player'), {
   send: (...args) => call('song:control', ...args),
-  openVideo: async track => track.asset ? openSongVideo(track) : call('external', track.song),
   notice,
   setCommand(name, playing) {
-    if (name) addCommand({ id: 'play-mode-song', name, run: () => active()?.config.values.show_media !== 'false' && songPlayer.toggle() });
+    if (name) addCommand({ id: 'play-mode-song', name, run: () => {
+      const tab = active();
+      if (!tab || tab.config.values.show_media === 'false') return;
+      if (tab.focusView === 'yhwh-songs') tab.pluginView.close();
+      return songPlayer.toggle();
+    } });
     else commands.delete('play-mode-song');
     if (playing) addCommand({ id: 'stop-mode-songs', name: 'Stop YHWH songs', run: songPlayer.stop });
     else commands.delete('stop-mode-songs');
@@ -1256,6 +1260,8 @@ function displayFullShell(panel, enabled) {
 function update() {
   const tab = active(); if (!tab) return;
   const layout = paneLayout(tab);
+  const mode = externalTab === null ? tab.mode : 'ls';
+  const split = mode === 'ls' || mode === 'ed';
   tabTitles();
   if (splitMode(tab) || externalTab !== null) renderFiles();
   const { values } = tab.config;
@@ -1266,21 +1272,20 @@ function update() {
   $('#house-reminder').hidden = values.show_house_reminder === 'false';
   updateInboxBadge();
   if (values.show_mail === 'false' && tab.focusView === 'inbox' ||
-      !mediaEnabled && ['yhwh-songs', 'yhwh-song-video'].includes(tab.focusView)) tab.focusView = 'document';
+      !mediaEnabled && tab.focusView === 'yhwh-songs') tab.focusView = 'document';
   const view = tab.focusView || 'document';
   $('#document').hidden = view !== 'document';
   $('#inbox-view').hidden = view !== 'inbox';
   $('#mode-song-list').setAttribute('aria-expanded', String(view === 'yhwh-songs'));
   if (chatPanel) chatPanel.element.hidden = view !== 'chat';
   for (const item of tabs) if (item.pluginView) {
-    const { element, id } = item.pluginView;
+    const { element, id, setVisible } = item.pluginView;
     element.hidden = item !== tab || view !== id;
-    if (element.hidden) element.querySelector('.song-video-view video')?.pause();
+    setVisible?.(!element.hidden && externalTab === null && split
+      && (mode === 'ed' || !['files', 'terminal'].includes(layout.expanded)));
   }
-  const mode = externalTab === null ? tab.mode : 'ls';
   if (mode !== 'cd' && shownMode === 'cd') cdMode.hide();
   const fullShell = mode === 'tty';
-  const split = mode === 'ls' || mode === 'ed';
   $('#navigation-area').hidden = !split || (mode === 'ls' && !layout.showFiles);
   $('#focus-area').hidden = !split && !fullShell;
   $('#right-panels').hidden = !split;
@@ -1319,9 +1324,9 @@ function update() {
   for (const item of tabs) {
     if (item !== tab || externalTab !== null || !split || view !== 'document' || mode === 'ls' && ['files', 'terminal'].includes(layout.expanded)) item.viewer?.hide();
   }
-  const media = ['image', 'video'].includes(tab.file?.viewer);
-  $('#title-row').hidden = !tab.file || media;
-  $('#document > .document-toolbar').hidden = media;
+  const preview = Boolean(tab.viewer);
+  $('#title-row').hidden = !tab.file || preview;
+  $('#document > .document-toolbar').hidden = preview;
   if (document.activeElement !== $('#file-title')) $('#file-title').value = tab.file?.name || '';
   $('#dirty-indicator').textContent = tab.autosaveError ? 'Autosave paused · unsaved' : tab.dirty ? ui("unsaved") : '';
   renderDocumentPath(tab);
@@ -3202,9 +3207,12 @@ function showFocusView(id, options = {}) {
     if (options.back) { disposeFocusView(tab); options.back(); }
     else focusView('document', true);
   };
-  tab.pluginView = { id, element, close, back: options.back };
+  const instance = tab.pluginView = { id, element, close };
   $('#center-panels').append(element);
-  try { tab.pluginView.cleanup = view.mount(element, { ...options, tab: tab.id, close }); }
+  try {
+    instance.cleanup = view.mount(element, { ...options, tab: tab.id, close,
+      onVisibility: setVisible => { instance.setVisible = setVisible; } });
+  }
   catch (error) { disposeFocusView(tab); focusView('document'); throw error; }
   tab.expanded = '';
   focusView(id);
@@ -3288,66 +3296,21 @@ for (const id of ['grep', 'sed']) addFocusView({ id, title: id, mount(host, { cl
   return () => { delete tab.fileToolSelection; grep.dispose(); };
 } });
 
-function songViewHeader(host, title, close) {
-  host.innerHTML = `<header class="song-picker-header"><button type="button">← Back</button><h2>${escape(title)}</h2></header>`;
-  host.querySelector('button').onclick = close;
-  host.onkeydown = event => {
-    if (event.key !== 'Escape' || event.defaultPrevented) return;
-    event.preventDefault();
-    close();
-  };
-}
-function showSongPicker(back) {
-  showFocusView('yhwh-songs', { back });
-  active().pluginView.element.querySelector('[data-song-start]')?.focus();
-}
 function toggleSongPicker() {
   const tab = active();
   if (tab.config.values.show_media === 'false') return;
   if (tab.focusView === 'yhwh-songs') return tab.pluginView.close();
   const previous = tab.focusView === 'inbox' ? 'inbox' : 'document';
-  showSongPicker(() => {
+  showFocusView('yhwh-songs', { back: () => {
     focusView(previous);
     if (previous === 'document') $('#mode-song-list').focus();
-  });
-}
-function openSongVideo(track) {
-  const tab = active(), previous = tab.focusView;
-  if (previous === 'yhwh-song-video') return;
-  const pickerBack = tab.pluginView?.back;
-  songPlayer.pause().catch(error => notice(error.message));
-  showFocusView('yhwh-song-video', { track, back: () => {
-    if (previous === 'yhwh-songs') showSongPicker(pickerBack);
-    else focusView(previous === 'inbox' ? 'inbox' : 'document');
   } });
 }
-addFocusView({ id: 'yhwh-songs', title: 'YHWH songs', mount(host, { close }) {
-  host.classList.add('song-picker-view');
-  songViewHeader(host, 'YHWH songs', close);
-  const first = mountSongPicker(host, songCatalog(currentLevel().id), track => {
-    if (track.external) call('external', track.song).catch(error => notice(error.message));
-    else if (track.asset) openSongVideo(track);
-    else songPlayer.select(track.id).catch(error => notice(error.message));
-  }, { current: songPlayer.track()?.id });
-  first?.setAttribute('data-song-start', '');
-} });
-addFocusView({ id: 'yhwh-song-video', title: 'YHWH song video', mount(host, { track, close }) {
-  host.classList.add('song-video-view');
-  songViewHeader(host, track.label, close);
-  const video = document.createElement('video');
-  video.controls = true;
-  video.playsInline = true;
-  video.setAttribute('aria-label', track.label);
-  video.onerror = () => notice(`Could not play ${track.label}.`);
-  host.append(video);
-  call('song:video', track.id).then(url => {
-    if (!host.isConnected) return;
-    video.src = url;
-    if (!host.hidden) video.play().catch(error => {
-      if (!['AbortError', 'NotAllowedError'].includes(error.name) && host.isConnected) notice(`Could not play ${track.label}.`);
-    });
-  }).catch(error => { if (host.isConnected) notice(error.message); });
-  return () => { video.pause(); video.removeAttribute('src'); video.load(); };
+addFocusView({ id: 'yhwh-songs', title: '/media', mount(host, { close, onVisibility }) {
+  const media = mountSongMedia(host, { playlist: songCatalog(currentLevel().id), current: songPlayer.track()?.id,
+    close, videoURL: id => call('song:video', id), pauseAudio: songPlayer.pause, notice });
+  onVisibility(media.setVisible);
+  return media.dispose;
 } });
 function pluginAPI() {
   return { words, notice, editWords, addCommand, addPanel, movePanel, addFocusView, showFocusView, openFile, navigate, showFilesAt, addName: options => names.add(options), address, currentLevel, getFocus: () => ({ id: active().id, cwd: active().cwd, file: active().file?.path }), getEditor: () => active()?.editor,
@@ -3655,7 +3618,7 @@ if (bridge.ask) addCommand({ id: 'ask', name: 'Ask · Review proposed statements
 } });
 function inlineVideoAction(video, id) {
   return runVideoAction(video, id, { close: () => {
-    if (video.closest('.song-video-view')) return active().pluginView.close();
+    if (video.closest('.song-media-player')) return active().pluginView.close();
     video.pause(); video.blur(); focusCurrent();
   } });
 }
@@ -3837,18 +3800,13 @@ function renderMailMessage(host, letter, state, { preview = false, back }) {
   const date = preview ? '' : `<time datetime="${escape(new Date(state.at).toISOString())}">${escape(new Date(state.at).toLocaleString())}</time>`;
   const attachment = mailAttachmentFigures(attachmentsFor(letter));
   const track = letter.songId && songs.find(track => track.id === letter.songId && track.asset);
-  const videoLink = track ? `<p><a href="#yhwh-song-${escape(track.id)}" data-mail-video>Watch ${escape(track.label)}</a></p>` : '';
+  const videoLink = track && active().config.values.show_media !== 'false' ? `<p>Watch ${escape(track.label)} in <code>/media</code>.</p>` : '';
   const verse = citationFor(letter, state.verse);
   const citation = verse ? `<div data-citation="${escape(verse)}"></div><footer class="mail-attribution">${escape(verseText('mail-attribution-prefix', verse))}<a href="${escape(verseCopy['mail-attribution-url'])}">${escape(verseCopy['mail-attribution-title'])}</a>.</footer>` : '';
   const sources = citation ? `<details class="mail-source"><summary>${escape(verseText('mail-sources'))}</summary>${citation}</details>` : '';
   const action = !preview && letter.command ? `<p><button data-command="${letter.command}">${escape(letter.action)}</button></p>` : '';
   host.innerHTML = `<article class="mail-message" ${preview ? 'data-mail-preview' : ''}><button type="button" data-mail-back>${preview ? '← All emails' : '← /var/mail'}</button><h1>${escape(title)}</h1><div class="mail-envelope"><strong>YHWH</strong><span class="mail-address">${senders.map(sender => `&lt;${escape(sender)}&gt;`).join(' or ')}</span>${recipients}${date}</div><div class="mail-body">${body}${source ? `<p><a href="${escape(source.url)}">${escape(source.label)}</a></p>` : ''}${shopLinks}${videoLink}</div>${attachment}${action}${sources}</article>`;
   host.querySelector('[data-mail-back]').onclick = back;
-  if (track) host.querySelector('[data-mail-video]').onclick = event => {
-    event.preventDefault();
-    event.stopPropagation();
-    openSongVideo(track);
-  };
   const embedded = preview || Boolean(letter.level) || !/^Genesis /i.test(verse || '');
   verseUI.hydrate(host, { sourceOnly: true, embedded });
 }
@@ -4681,6 +4639,7 @@ document.addEventListener('keydown', event => {
   const composer = event.target.matches('#yhwh-chat-form textarea:not([readonly]):not(:disabled)') ? event.target : null;
   const promptStart = composer?.value === '';
   const custom = customBinding(binding, tab.config);
+  if (!custom && (combo === 'ctrl/f' || combo === 'meta/f') && event.target.closest('.viewer-pdf')) return;
   if (context === 'video' && !custom) {
     const id = embedded && videoActionForKey(event);
     const action = embedded ? id && (event.repeat && !videoActions[id].repeat ? true : inlineVideoAction(embedded, id))

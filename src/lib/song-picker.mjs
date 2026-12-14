@@ -1,23 +1,31 @@
 import { pageDirection, pageHeight, pageItem } from './page-navigation.mjs';
 
-export function mountSongPicker(host, playlist, select, { external = false, current } = {}) {
+export function mountSongPicker(host, playlist, select, { thumbnail, current }) {
   const document = host.ownerDocument;
   const list = document.createElement('ul');
   list.className = 'song-picker';
   list.setAttribute('aria-label', 'Playlist');
+  let currentRow;
+  function mark(row) {
+    currentRow?.removeAttribute('aria-current');
+    row?.setAttribute('aria-current', 'true');
+    currentRow = row;
+  }
   const rows = playlist.map(track => {
     const item = document.createElement('li');
-    const link = external && track.song;
-    const row = document.createElement(link ? 'a' : 'button');
-    row.textContent = track.external ? `${track.label} · Open on YouTube` : track.label;
-    if (link) {
-      row.href = link;
-      row.target = '_blank';
-      row.rel = 'noopener noreferrer';
-    } else {
-      row.type = 'button';
-      row.onclick = () => select(track);
-    }
+    const row = document.createElement('button');
+    const label = document.createElement('span');
+    label.textContent = track.label;
+    const artwork = document.createElement('img');
+    artwork.alt = '';
+    artwork.loading = 'lazy';
+    artwork.width = 320;
+    artwork.height = 180;
+    const source = thumbnail(track);
+    if (source) artwork.src = source;
+    row.append(artwork, label);
+    row.type = 'button';
+    row.onclick = () => { mark(row); select(track); };
     item.append(row);
     list.append(item);
     return row;
@@ -31,11 +39,13 @@ export function mountSongPicker(host, playlist, select, { external = false, curr
       rows[pageItem(rows, index, page, pageHeight(list))]?.focus();
       return;
     }
-    const next = { ArrowUp: index - 1, k: index - 1, ArrowDown: index + 1, j: index + 1, Home: 0, End: rows.length - 1 }[event.key];
+    const vertical = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    const next = vertical ? pageItem(rows, index, vertical, 1)
+      : { ArrowLeft: index - 1, k: index - 1, ArrowRight: index + 1, j: index + 1, Home: 0, End: rows.length - 1 }[event.key];
     if (next === undefined) return;
     event.preventDefault();
     rows[Math.max(0, Math.min(next, rows.length - 1))]?.focus();
   });
+  mark(rows[Math.max(0, playlist.findIndex(track => track.id === current))]);
   host.append(list);
-  return rows[Math.max(0, playlist.findIndex(track => track.id === current))];
 }

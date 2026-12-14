@@ -85,6 +85,11 @@ body:not(.is-mobile) .titlebar-end > .personality { flex: none; }
 #inbox-count { display: inline-block; inline-size: 4ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-variant-numeric: tabular-nums; }
 #var-button, #var-menu button { font-family: ui-monospace, monospace; }
 #mode-song[hidden] { display: grid !important; visibility: hidden; }
+#mode-song[aria-busy="true"] { cursor: progress; opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  #mode-song[aria-busy="true"] svg { animation: song-loading .85s linear infinite; }
+  @keyframes song-loading { to { transform: rotate(360deg); } }
+}
 #profile-avatar { display: grid; place-items: center; padding: 0; flex: none; }
 #profile-avatar[data-profile-role="root"] img { outline: 2px solid var(--purple); outline-offset: 2px; }
 .profile-picture { width: 28px; height: 28px; border-radius: 50%; object-fit: cover; }
@@ -264,16 +269,27 @@ body:not(.is-mobile) #file-list[data-view='icons'] .file-name { font-size: .8125
 .reading-stack { position: relative; flex-direction: column; }
 .center-panels:empty { display: none; }
 .workspace-focus-view { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
-.song-picker-view { padding: 12px; }
-.song-picker-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.song-picker-header h2 { margin: 0; font-size: 1rem; }
-.song-picker { list-style: none; margin: 0; padding: 0; max-width: 38rem; }
-.song-picker button { width: 100%; padding: 6px 8px; text-align: start; border-radius: 0; }
-.song-picker button:is(:hover, :focus-visible) { background: var(--panel); }
-.song-video-view { display: flex; flex-direction: column; height: 100%; padding: 8px; }
-.song-video-view[hidden] { display: none; }
-.song-video-view video { width: 100%; flex: 1; min-height: 0; object-fit: contain; background: #000; }
-@media (pointer: coarse) { .song-picker button { min-height: 44px; } }
+.song-media-view { padding: 10px clamp(8px, 2vw, 24px) 24px; }
+.song-media { max-inline-size: 68rem; margin-inline: auto; }
+.song-media-header { display: flex; align-items: baseline; gap: 10px; }
+.song-media-header button { flex: none; }
+.song-media-header h2 { margin: 0; font-size: 1rem; }
+.song-media-player { display: grid; justify-items: center; margin-block: .6rem 1.1rem; }
+.song-media-player > :is(video, iframe) {
+  display: block; inline-size: min(100%, 53rem, 96vh); aspect-ratio: 16 / 9; min-block-size: 200px;
+  object-fit: contain; background: #000; border: 0; border-radius: 8px;
+}
+.song-picker {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+  gap: .65rem; list-style: none; margin: 0; padding: 0;
+}
+.song-picker button {
+  display: flex; flex-direction: column; gap: .4rem; width: 100%; height: 100%; padding: .3rem;
+  border: 1px solid transparent; border-radius: 8px; text-align: start; font-size: .875rem; line-height: 1.35;
+}
+.song-picker img { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 5px; background: var(--panel); }
+.song-picker button:is(:hover, :focus-visible, [aria-current="true"]) { background: var(--panel); }
+.song-picker button[aria-current="true"] { border-color: var(--purple); }
 .document { position: relative; flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; --document-toolbar-height: 39px; }
 .document-toolbar { flex: 0 0 var(--document-toolbar-height); display: flex; align-items: center; justify-content: space-between; padding: 0 17px; color: var(--faint); font-size: .875rem; border-bottom: 1px solid #ffffff03; gap: 10px; }
 .document-toolbar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -448,12 +464,35 @@ body:not(.is-mobile) #file-list[data-view='icons'] .file-name { font-size: .8125
 .image-stage { display: flex; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; }
 .image-frame { position: relative; flex: none; margin: auto; }
 .image-frame img { position: absolute; left: 50%; top: 50%; max-width: none; user-select: none; }
-.pdf-find input { width: min(220px, 55%); }
-.pdf-pages { flex: 1; min-height: 0; overflow: auto; padding: 8px; overscroll-behavior: contain; overflow-anchor: none; }
-.pdf-page { margin: 0 auto 16px; }
+.file-viewer.viewer-pdf { padding: 0; --pdf-control-size: 1.65rem; }
+.viewer-pdf > .viewer-status { margin: 8px; font-size: .875rem; }
+.pdf-toolbar, .pdf-find {
+  margin: 0; padding: 2px 6px; gap: 4px; font-size: .8125rem; line-height: 1.25;
+  background: var(--sidebar); border-bottom: 1px solid var(--line);
+}
+.pdf-toolbar :is(button, input, select), .pdf-find :is(button, input) {
+  min-block-size: var(--pdf-control-size); padding: 2px 5px;
+}
+.pdf-toolbar button, .pdf-find button { display: inline-grid; place-items: center; min-inline-size: var(--pdf-control-size); }
+.pdf-toolbar svg, .pdf-find svg { inline-size: 1rem; block-size: 1rem; }
+.pdf-toolbar .viewer-actions, .pdf-page-nav { display: flex; align-items: center; gap: 2px; }
+.pdf-page-nav { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pdf-page-nav input { width: calc(max(2, var(--page-digits)) * 1ch + 12px); text-align: center; appearance: textfield; }
+.pdf-page-nav input::-webkit-inner-spin-button { appearance: none; }
+.pdf-toolbar select { width: 6rem; }
+.pdf-toolbar .pdf-outline { width: 5rem; }
+.pdf-find input { width: min(14rem, 52%); }
+@media (pointer: coarse) {
+  .file-viewer.viewer-pdf { --pdf-control-size: 2rem; }
+}
+.pdf-pages {
+  flex: 1; min-height: 0; overflow: auto; padding: 4px; scrollbar-gutter: stable both-edges;
+  overscroll-behavior: contain; overflow-anchor: none;
+}
+.pdf-page { margin: 0 auto 8px; }
+.pdf-page:last-child { margin-block-end: 0; }
 .pdf-page-image { background: white; position: relative; }
 .viewer-pdf canvas { display: block; width: 100%; height: auto; background: white; }
-.viewer-pdf pre { white-space: pre-wrap; }
 .pdf-text-layer {
   position: absolute; inset: 0; overflow: hidden; text-align: initial; line-height: 1;
   letter-spacing: normal; word-spacing: normal; transform-origin: 0 0; text-size-adjust: none;
