@@ -20,9 +20,14 @@ export YHWH_ROOT="${YHWH_ROOT:-/}"
 __yhwh_at() {
     local next=${YHWH_CWAT:-$PWD}
     if [ -r "${YHWH_TAB_ANCHOR:-}" ]; then
-        # Preserve trailing newlines in a directory name.
-        next=$(command cat -- "$YHWH_TAB_ANCHOR" && printf '.') || return
-        next=${next%.}
+        if [ -n "${BASH_VERSION:-}" ]; then
+            # An anchor has no NUL delimiter, so read returns EOF with the
+            # whole pathname in next, including any trailing newlines.
+            IFS= read -r -d '' next < "$YHWH_TAB_ANCHOR" || :
+        else
+            next=$(command cat -- "$YHWH_TAB_ANCHOR" && printf '.') || return
+            next=${next%.}
+        fi
     fi
     __yhwh_set_at "$next"
 }
@@ -180,6 +185,11 @@ __yhwh_record() {
             printf '%s\0' "$PWD" "$YHWH_CWAT" "$PATH" "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/etc"
             printf '%s\0' "__yhwh_prefix=$PREFIX" "__yhwh_prefix_file=${PREFIX_FILE:-}"
             printf '%s\0' "__yhwh_cdpath=${CDPATH-}"
+            printf '%s\0' '__yhwh_images=1'
+            [ "${PREFIX+x}" != x ] || printf '%s\0' "__yhwh_image_PREFIX=$PREFIX"
+            [ "${PREFIXES+x}" != x ] || printf '%s\0' "__yhwh_image_PREFIXES=$PREFIXES"
+            [ "${IMAGE_PATH+x}" != x ] || printf '%s\0' "__yhwh_image_IMAGE_PATH=$IMAGE_PATH"
+            [ "${IMAGE_PATH_IS_RECURSIVE+x}" != x ] || printf '%s\0' "__yhwh_image_IMAGE_PATH_IS_RECURSIVE=$IMAGE_PATH_IS_RECURSIVE"
             __yhwh_command_names
         ) > "$pending" && command mv -f -- "$pending" "$state"
     fi

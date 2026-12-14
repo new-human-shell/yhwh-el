@@ -42,6 +42,8 @@ const { unavailableCredentials } = require('../../lib/house-setup.cjs');
 const connectBinnamon = require('./binnamon.cjs');
 const nativeTerminals = require('./native-terminals.cjs');
 const workspaceScreen = require('./workspace-screen.cjs');
+const { quote, quoteFish } = require('../../lib/shell.cjs');
+const { environmentFromShell, pathContext, prefixWarning, findDocumentImage } = require('./image-paths.cjs');
 
 const root = path.join(__dirname, '..');
 const worlds = require('./worlds.cjs');
@@ -294,7 +296,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       const entries = await worlds.list({ ...view, cwd: directory }, config.values.show_hidden === 'true');
       if (!current()) return null;
       if (focus.cwd !== directory) focus.previousCwd = focus.cwd;
-      Object.assign(focus, view, { cwd: directory });
+      Object.assign(focus, view, { cwd: directory, environment: config.environment });
       publishTabs();
       watchDirectory(focus, physical);
       if (!fromShell && focus.terminalId) sendTerminal({ type: 'cd', id: focus.terminalId, cwd: physical });
@@ -444,6 +446,77 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     return focus?.terminalId ? tabAnchor.readShell(focus.anchor.filename) : [];
   }
 
+  async function imageContext(focus) {
+    const rows = await shellState(focus);
+    const cwd = rows[0] || focus.cwd;
+    const env = environmentFromShell(focus.environment || process.env, rows);
+    if (focus.repairedPrefix) {
+      if (env.PREFIX === focus.repairedPrefix) delete focus.repairedPrefix;
+      else env.PREFIX = focus.repairedPrefix;
+    }
+    const context = pathContext(env, cwd, os.homedir());
+    return { ...context, raw: env.PREFIX };
+  }
+
+  async function refreshImagePaths(focus, id) {
+    if (!focus.imagePaths) return;
+    const current = JSON.stringify(await imageContext(focus));
+    if (focus.imagePaths === current || focus.terminalId !== id) return;
+    focus.imagePaths = current;
+    send('terminal', { type: 'image-paths', id });
+  }
+
+  async function expandEnteredPath(focus, source) {
+    if (typeof source !== 'string' || !source.trim() || /[\0\r\n]/.test(source)
+        || Buffer.byteLength(source) > 16384) throw new Error('Enter one shell path.');
+    const [{ cwd, env }, rows] = await Promise.all([terminalContext(focus), shellState(focus)]);
+    const working = rows[0] || cwd;
+    const environment = { ...process.env, ...env, PWD: working, OLDPWD: focus.previousCwd || '' };
+    if (rows[2]) environment.PATH = rows[2];
+    for (const [key, value] of Object.entries(environmentFromShell(environment, rows))) {
+      if (value === undefined) delete environment[key];
+      else environment[key] = value;
+    }
+    const file = terminalShell(environment);
+    const name = path.parse(file).name.toLowerCase();
+    const onePath = 'Shell input must expand to exactly one path.';
+    let args;
+    if (['powershell', 'pwsh'].includes(name)) args = ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command',
+      `$paths = @(${source}); if ($paths.Count -ne 1) { exit 2 }; [Console]::Write([string]$paths[0] + [char]0)`];
+    else if (name === 'fish') args = ['-c', `set -l yhwh_path ${source}\ntest (count $yhwh_path) = 1; or exit 2\nprintf '%s\\0' "$yhwh_path"`];
+    else args = ['-c', `set -- ${source}\n[ "$#" -eq 1 ] || exit 2\ncommand printf '%s\\0' "$1"`];
+    const result = await keys.program(file, args, { cwd: working, env: environment });
+    if (result.code || !/^[^\0]+\0$/.test(result.stdout)) throw new Error(result.stderr.trim() || onePath);
+    return path.resolve(working, result.stdout.slice(0, -1));
+  }
+
+  async function repairPrefix(focus, request) {
+    if (!focus) throw new Error('Closed tab.');
+    const home = os.homedir(), fallback = path.join(home, '.global');
+    const candidate = request?.default === true ? fallback : request?.path;
+    if (typeof candidate !== 'string' || !path.isAbsolute(candidate) || /[\0\r\n]/.test(candidate)) {
+      throw new Error('Choose a directory without line breaks.');
+    }
+    if (request?.default === true) await fs.mkdir(fallback, { recursive: true });
+    if (!(await fs.stat(candidate).catch(() => null))?.isDirectory()) throw new Error('Choose an existing directory.');
+    const setting = `export PREFIX=${quote(candidate)} # YHWH installation prefix`;
+    await changeUserRc(source => {
+      const lines = source.split('\n').filter(line => !/^export PREFIX=.* # YHWH installation prefix\r?$/.test(line));
+      if (lines.at(-1) === '') lines.pop();
+      return [...lines, setting, ''].join('\n');
+    });
+    configCache.clear();
+    focus.repairedPrefix = candidate;
+    if (focus.terminalId) {
+      const shell = path.parse(terminalShell(focus.environment)).name.toLowerCase();
+      const source = shell === 'fish' ? `set -gx PREFIX ${quoteFish(candidate)}`
+        : ['powershell', 'pwsh'].includes(shell) ? `$env:PREFIX = '${candidate.replaceAll("'", "''")}'`
+          : `export PREFIX=${quote(candidate)}`;
+      sendTerminal({ type: 'run', id: focus.terminalId, source });
+    }
+    return candidate;
+  }
+
   async function prefixEnvironment(focus) {
     const [cwd, ...runtime] = await shellState(focus);
     const environment = { ...process.env };
@@ -570,6 +643,9 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       }
       if (systemTerminals?.receive(message)) return;
       terminalEvent(message);
+      if (message.type === 'prompt' && focus?.terminalId === message.id) {
+        void refreshImagePaths(focus, message.id).catch(error => send('error', error.message));
+      }
       if (message.type === 'cwd' && !message.fromFiles && focus && (focus.terminalId === message.id || externalTerminals.has(message.id))) {
         try {
           const state = await navigate(focus.id, message.cwd, true);
@@ -687,6 +763,8 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     });
     handle('shell:prefix', (id, action, request) => {
       const focus = focuses.get(id);
+      if (action === 'image-warning' && focus) return imageContext(focus).then(context => prefixWarning(context, context.raw));
+      if (action === 'repair-image-prefix') return repairPrefix(focus, request);
       if (action === 'manuals' && focus) return listManuals();
       if (action === 'read-manual' && focus) return readManual(request);
       if (action === 'definitions-prefix' && focus) return readDefinitionPrefix();
@@ -696,6 +774,11 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
         return changeUserRc(text => updateAlias(text, request?.name, request?.source));
       }
       return shellPrefix(focus, action);
+    });
+    handle('shell:path', (id, source) => {
+      const focus = focuses.get(id);
+      if (!focus) throw new Error('Closed tab.');
+      return expandEnteredPath(focus, source);
     });
     handle('shell:settings', (action, request) => {
       if (process.platform === 'win32') throw new Error('Login shells and Unix startup files require a Unix host.');
@@ -751,6 +834,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       const { cwd, worldName, worldRoot } = focus;
       const config = await configFor(cwd);
       const entries = await worlds.list({ cwd, worldName, worldRoot }, config.values.show_hidden === 'true');
+      if (focus.cwd === cwd) focus.environment = config.environment;
       return { cwd, samuel, entries, config };
     });
     handle('directory:list', async (id, directory, { hidden } = {}) => {
@@ -783,6 +867,15 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       const file = await files.read(target, config.values, config.languageRules);
       if (file.kind === 'image' || file.kind === 'video') file.url = await mediaURL(target, file.mime);
       return { ...file, path: logical, name: path.basename(logical), linkPath: target === logical ? undefined : target, config };
+    });
+    handle('markdown:image', async (id, filename, source) => {
+      const focus = focuses.get(id);
+      if (!focus || typeof filename !== 'string' || !path.isAbsolute(filename)
+          || typeof source !== 'string' || source.length > 8192) return null;
+      const context = await imageContext(focus);
+      focus.imagePaths ||= JSON.stringify(context);
+      const match = await findDocumentImage(source, filename, context.roots);
+      return match ? mediaURL(match) : null;
     });
     handle('editor:language-rule', (filename, language, scope) => appendEditorRecord(ruleFile, languageRuleLine(path.resolve(filename), language, scope)));
     handle('editor:language-feedback', feedback => appendEditorRecord(feedbackFile, languageFeedbackLine(feedback)));

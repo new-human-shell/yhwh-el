@@ -7,13 +7,14 @@ const mediaMarkup = /^ {0,3}<(video|audio)(?=[\s>])[\s\S]*?<\/\1[ \t]*>[ \t]*$/g
 const measurements = new WeakMap();
 
 class MarkdownBlock extends WidgetType {
-  constructor(kind, element) { super(); this.kind = kind; this.element = element; }
+  constructor(kind, element, mount) { super(); Object.assign(this, { kind, element, mount }); }
   eq(other) { return this.kind === other.kind && this.element.isEqualNode(other.element); }
 
   toDOM(view) {
     const block = document.createElement('div');
     block.className = `live-${this.kind}-block`;
     block.append(this.element.cloneNode(true));
+    this.mount(block);
     block.addEventListener('click', event => {
       if (event.button !== 0 || !event.altKey) return;
       event.preventDefault();
@@ -40,19 +41,19 @@ function onlyElement(container) {
   return container.firstElementChild;
 }
 
-function renderWidget(source, tag, render) {
+function renderWidget(source, tag, render, mount) {
   let element = onlyElement(render(source));
   if (tag !== 'table' && element?.localName === 'p') element = onlyElement(element);
   if (element?.localName !== tag) return null;
-  return new MarkdownBlock(tag === 'table' ? 'table' : 'media', element);
+  return new MarkdownBlock(tag === 'table' ? 'table' : 'media', element, mount);
 }
 
-function readBlocks(state, render, documentStart, previous) {
+function readBlocks(state, render, documentStart, previous, mount) {
   const blocks = [], widgets = new Map();
   function add(from, to, tag) {
     const source = state.sliceDoc(from, to);
     if (!widgets.has(source)) widgets.set(source,
-      previous.has(source) ? previous.get(source) : renderWidget(source, tag, render));
+      previous.has(source) ? previous.get(source) : renderWidget(source, tag, render, mount));
     const widget = widgets.get(source);
     if (widget) blocks.push({ from, to, widget });
   }
@@ -89,9 +90,9 @@ function decorateBlocks(blocks, selection) {
   return Decoration.set(ranges);
 }
 
-export function liveMarkdownBlocks(render, documentStart) {
+export function liveMarkdownBlocks(render, documentStart, mount) {
   function build(state, previous = new Map()) {
-    const found = readBlocks(state, render, documentStart(state), previous);
+    const found = readBlocks(state, render, documentStart(state), previous, mount);
     return { ...found, decorations: decorateBlocks(found.blocks, state.selection) };
   }
   return [

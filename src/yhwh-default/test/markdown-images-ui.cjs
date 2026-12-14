@@ -111,6 +111,10 @@ async function main() {
   try {
     const images = path.join(temp, 'images');
     const note = path.join(temp, 'first-image.md');
+    const sketch = path.join(temp, 'Editing.md');
+    const headings = ['h1 heading', 'h2 heading', 'h3 heading'];
+    const example = ['Intro', ...headings.map((heading, i) => '#'.repeat(i + 1) + ' ' + heading),
+      '![[by-path.svg]]\n![[by-prefix.svg]]', ''].join('\n\n');
     const firstLine = '![First image](<images/first image.svg>)';
     const wikiLine = 'An inline ![[diagram.svg|40]] with a requested width.';
     const source = [firstLine, wikiLine, 'The note remains editable.', ''].join('\n\n');
@@ -121,11 +125,23 @@ async function main() {
       fs.writeFile(path.join(images, 'first image.svg'), svg),
       fs.writeFile(path.join(temp, 'diagram.svg'), svg),
     ]);
+    const extra = path.join(temp, 'extra prefix');
+    for (const directory of ['image-path/nested', 'alternate', 'extra prefix/etc/nested', 'navigation/quoted space/literal space']) {
+      await fs.mkdir(path.join(temp, directory), { recursive: true });
+    }
+    await Promise.all([
+      fs.writeFile(sketch, example),
+      fs.writeFile(path.join(temp, 'image-path/nested/by-path.svg'), svg),
+      fs.writeFile(path.join(temp, 'alternate/by-path.svg'), svg.replaceAll('width="20"', 'width="30"')),
+      fs.writeFile(path.join(extra, 'etc/nested/by-prefix.svg'), svg),
+    ]);
     const env = {
       ...process.env, HOME: temp, HISTFILE: '/dev/null',
       YHWH_INTERFACE: 'default', YHWH_CONFIG_HOME: path.join(temp, 'config'),
       YHWH_SYSTEM_CONFIG: path.join(temp, 'system'), YHWH_DATA_DIR: path.join(temp, 'profile'),
       YHWH_NO_SHELL_RC: '1', YHWH_NODE: process.execPath, yhwh_terminal: 'false',
+      PREFIX: path.join(temp, 'missing'), PREFIXES: extra, IMAGE_PATH: '$PWD/image-path', IMAGE_PATH_IS_RECURSIVE: '1',
+      ...(process.platform !== 'win32' && { YHWH_SHELL: 'bash' }),
     };
     for (const key of ['ELECTRON_RUN_AS_NODE', 'YHWH_BINNAMON_BRIDGE_DIR', 'YHWH_NATIVE_TERMINAL_DIR']) delete env[key];
     app = await electron.launch({ executablePath: require('../../lib/electron.cjs')(),
@@ -189,6 +205,97 @@ async function main() {
     assert.match(await content.textContent(), /!\[\[diagram\.svg\|40\]\]/);
     assert.equal(await page.evaluate(() => window.YHWH.getEditor().state.doc.toString()), source);
     await run('markdown-source');
+
+    await open(sketch);
+    const liveHeadings = content.locator('.live-heading');
+    assert.deepEqual(await liveHeadings.allTextContents(), headings);
+    for (let i = 0; i < headings.length; i++) {
+      await page.evaluate(line => {
+        const editor = window.YHWH.getEditor(), position = editor.state.doc.line(line).from;
+        editor.dispatch({ selection: { anchor: position + 1 } });
+      }, 3 + 2 * i);
+      assert.deepEqual(await liveHeadings.allTextContents(), headings.map((heading, j) =>
+        i === j ? '#'.repeat(j + 1) + ' ' + heading : heading));
+    }
+    const headingStyle = heading => heading.evaluate(element => {
+      const style = getComputedStyle(element);
+      return [style.fontSize, style.color];
+    });
+    const liveStyles = await Promise.all(headings.map((_, i) => headingStyle(liveHeadings.nth(i))));
+    async function assertCentered(embedding) {
+      for (const name of ['by-path.svg', 'by-prefix.svg']) {
+        const image = embedding.locator(`img[alt="${name}"]`);
+        await page.waitForFunction(element => element.complete && element.naturalWidth === 20, await image.elementHandle());
+        assert.ok(await image.evaluate(image => {
+          const target = image.getBoundingClientRect(), parent = image.parentElement.getBoundingClientRect();
+          return Math.abs(target.x + target.width / 2 - parent.x - parent.width / 2) <= 1;
+        }));
+      }
+    }
+    await assertCentered(content);
+    await page.locator('#view-mode').click();
+    assert.equal(await mode(), 'reading');
+    const reading = page.locator('.reading-view:visible');
+    assert.deepEqual(await reading.locator('h1,h2,h3').allTextContents(), headings);
+    assert.deepEqual(liveStyles, await Promise.all(headings.map((_, i) => headingStyle(reading.locator(`h${i + 1}`)))));
+    await assertCentered(reading);
+    const terminalRun = source => page.evaluate(source => window.yhwh.call('terminal:run', window.YHWH.active().id, source), source);
+    if (process.platform !== 'win32') {
+      await terminalRun("export IMAGE_PATH='$PWD/alternate'");
+      const image = reading.locator('img[alt="by-path.svg"]');
+      await page.waitForFunction(element => element.complete && element.naturalWidth === 30, await image.elementHandle());
+    }
+    await page.locator('#view-mode').click();
+    assert.equal(await mode(), 'live');
+    await page.locator('#markdown-views').click();
+    await page.locator('dialog[open] [data-mode="source"]').click();
+    assert.equal(await mode(), 'source');
+    assert.deepEqual(await content.locator('.source-heading').allTextContents(),
+      headings.map((heading, i) => '#'.repeat(i + 1) + ' ' + heading));
+    assert.equal(await content.locator('img').count(), 0);
+    assert.equal(await page.evaluate(() => window.YHWH.getEditor().state.doc.toString()), example);
+    await run('markdown-source');
+    console.log('✓ caret syntax, heading parity, Source, and centered images through both configured roots');
+
+    if (process.platform !== 'win32') {
+      for (const [input, directory] of [
+        ['$(pwd)/navigation', 'navigation'],
+        ['$PWD/"quoted space"', 'navigation/quoted space'],
+        ['literal space', 'navigation/quoted space/literal space'],
+        ['"../.."', 'navigation'],
+        ...(process.platform === 'linux' ? [['$(realpath ..)', '']] : []),
+      ]) {
+        await run('location');
+        await page.locator('#location').fill(input);
+        await page.locator('#location').press('Enter');
+        await page.waitForFunction(expected => window.YHWH.active().cwd === expected, path.join(temp, directory));
+      }
+      console.log('✓ Files location uses the shell for PWD, substitution and quoting and preserves literal spaces');
+    }
+    await run('settings');
+    const questions = page.locator('dialog[open] [data-category="questions"]');
+    await questions.getByText('Hey You! Click Me. ⚠️', { exact: true }).waitFor();
+    await questions.click();
+    await page.getByText('Do nothing', { exact: true }).click();
+    await run('settings');
+    await questions.click();
+    if (process.platform !== 'win32') {
+      await page.getByText('Set it to somewhere else', { exact: true }).click();
+      await page.getByLabel('Directory path', { exact: true }).fill(JSON.stringify(extra));
+      await page.getByLabel('Directory path', { exact: true }).press('Enter');
+      await page.getByText('No questions right now.', { exact: true }).waitFor();
+      await page.keyboard.press('Escape');
+      await terminalRun(`export PREFIX=${JSON.stringify(env.PREFIX)}`);
+      await page.waitForFunction(async missing =>
+        await window.yhwh.call('shell:prefix', window.YHWH.active().id, 'image-warning') === missing, env.PREFIX);
+      await run('settings');
+      await questions.click();
+    }
+    await page.getByText('Set it to ~/.global', { exact: true }).click();
+    await page.getByText('No questions right now.', { exact: true }).waitFor();
+    assert.match(await fs.readFile(path.join(temp, '.global/etc/rc'), 'utf8'), /^export PREFIX=/m);
+    await page.keyboard.press('Escape');
+    console.log('✓ settings detects invalid PREFIX, preserves it on dismissal, and repairs it on request');
 
     const sinai = path.resolve(__dirname, '../../../mnt/sinai');
     const shortcut = path.join(sinai, 'media', 'On The Lamb');

@@ -2,7 +2,7 @@ import { Decoration, EditorView, ViewPlugin, WidgetType, keymap } from '@codemir
 import { Prec } from '@codemirror/state';
 import { syntaxTree } from '@codemirror/language';
 import { wikiPattern, wikiReference } from '../../lib/wiki-link.mjs';
-import { documentImageURL, sizeImage, wikiImagePattern, wikiImageReference } from './markdown-images.js';
+import { documentImageURL, loadDocumentImages, prepareDocumentImage, sizeImage, wikiImagePattern, wikiImageReference } from './markdown-images.js';
 
 export const wikiLinks = {
   defineNodes: ['WikiLink', 'WikiImage'],
@@ -77,9 +77,10 @@ class TaskCheckbox extends WidgetType {
 }
 
 class EmbeddedImage extends WidgetType {
-  constructor(src, alt, length, selected, block) { super(); Object.assign(this, { src, alt, length, selected, block }); }
+  constructor(image) { super(); Object.assign(this, image); }
   eq(other) {
-    return this.src === other.src && this.alt === other.alt && this.length === other.length
+    return this.source === other.source && this.filename === other.filename
+      && this.alt === other.alt && this.length === other.length
       && this.selected === other.selected && this.block === other.block;
   }
   toDOM(view) {
@@ -92,7 +93,8 @@ class EmbeddedImage extends WidgetType {
     sizeImage(image);
     image.draggable = false;
     image.addEventListener('load', () => view.requestMeasure(), { once: true });
-    image.src = this.src;
+    prepareDocumentImage(image, this.source, this.filename, this.file.resolveImage);
+    loadDocumentImages(image, this.file);
     return image;
   }
   ignoreEvent() { return false; }
@@ -200,6 +202,13 @@ function decorations(view, preview, file) {
       visited.add(key);
       const active = preview && containsSelection(state, from, to);
       if (!preview) {
+        if (/^(ATX|Setext)Heading[1-6]$/.test(name)) {
+          decorateLine(ranges, 'source-heading live-h' + name.at(-1), state.doc.lineAt(from).from);
+        }
+        if (name === 'WikiImage') {
+          const reference = wikiImageReference(slice(from + 3, to - 2));
+          if (reference) ranges.push(mark('syntax-link').range(from + 3, to - 2));
+        }
         const link = linkParts(state, node);
         if (link) ranges.push(mark('source-link', { 'data-live-link': link.href, 'data-wiki': String(!!link.wiki) }).range(from, to));
         return;
@@ -211,14 +220,17 @@ function decorations(view, preview, file) {
           || (from < range.to && range.to < to));
         if (!editing && state.doc.lineAt(from).to >= to) {
           const image = imageParts(state, node);
-          const src = image && documentImageURL(image.source, file.linkPath || file.path);
+          const filename = file.linkPath || file.path;
+          const src = image && documentImageURL(image.source, filename);
           if (src) {
             const selected = state.selection.ranges.some(range => range.from === from && range.to === to);
             const link = node.parent?.name === 'Link' && linkParts(state, node.parent);
             const element = link?.start === from && link.end === to ? node.parent : node;
             const paragraph = element.parent;
-            const block = paragraph?.name === 'Paragraph' && paragraph.from === element.from && paragraph.to === element.to;
-            ranges.push(Decoration.replace({ widget: new EmbeddedImage(src, image.alt, to - from, selected, block) }).range(from, to));
+            const block = state.doc.lineAt(element.from).text.trim() === slice(element.from, element.to)
+              || paragraph?.name === 'Paragraph' && paragraph.from === element.from && paragraph.to === element.to;
+            const widget = new EmbeddedImage({ ...image, filename, file, length: to - from, selected, block });
+            ranges.push(Decoration.replace({ widget }).range(from, to));
           }
         }
         return false;

@@ -8,6 +8,7 @@ import { createTerminalGlass } from './terminal-glass.js';
 import { cursorCharLeft, cursorCharRight, cursorLineDown, cursorLineUp } from '@codemirror/commands';
 import '@xterm/xterm/css/xterm.css';
 import { createEditor, loadEditorLanguage, setLanguage, setEditorMode, formatText, renderDictionary, renderMarkdown, renderReadingMarkdown, applyDocumentStyle, highlightMarkdownBlocks, sectionTarget, jumpToEditorHeading } from './editor.js';
+import { loadDocumentImages } from './markdown-images.js';
 import { languageLabel, fileExtension } from '../../lib/editor-language.mjs';
 import { mountLanguagePicker } from './language-picker.js';
 import { linkAt } from './live-markdown.js';
@@ -1316,9 +1317,13 @@ function update() {
   const markdown = tab.file?.language === 'markdown';
   const formattable = ['json', 'html'].includes(tab.file?.language);
   const viewButton = $('#view-mode');
-  viewButton.textContent = markdown ? ({ live: 'Live Preview', source: 'Source', reading: 'Reading' })[tab.file.mode] : formattable ? ui('pretty-format') : ui('source');
-  viewButton.title = markdown ? 'Choose Markdown view (Ctrl+E Source, Ctrl+R Reading)' : formattable ? 'Pretty format this document' : '';
+  if (markdown) viewButton.innerHTML = tab.file.mode === 'reading' ? fileIcons.edit + ' Edit' : fileIcons.read + ' Read';
+  else viewButton.textContent = formattable ? ui('pretty-format') : ui('source');
+  viewButton.title = markdown ? 'Switch between Reading and editing (Ctrl+R)' : formattable ? 'Pretty format this document' : '';
   viewButton.disabled = !tab.editor || (!markdown && !formattable);
+  const viewChoices = $('#markdown-views');
+  viewChoices.hidden = !markdown || !tab.editor;
+  if (markdown) viewChoices.title = `Current view: ${{ live: 'Live Preview', source: 'Source', reading: 'Reading' }[tab.file.mode]}`;
   $('#title-row [data-command="save"]').disabled = !tab.editor;
   applyConfig(tab.config);
 }
@@ -1792,6 +1797,7 @@ async function openFile(filename, tab = active(), options = {}) {
     preview.textContent = file.content.slice(0, 128 * 1024);
     tab.document.replaceChildren(preview);
   } else if (file.kind === 'text') {
+    if (boot.interface !== 'mobile') file.resolveImage = (source, filename) => call('markdown:image', tab.id, filename, source);
     applyDocumentStyle(tab.document, file.language === 'markdown' ? file.content : '');
     const editor = await createEditor(tab.document.querySelector('.editor-host'), file, (content, transaction) => {
       if (file.language === 'markdown') applyDocumentStyle(tab.document, content);
@@ -1982,15 +1988,17 @@ function closeStripTab(id) {
   if (nativeTabs.has(id)) return sendDesktopAction(id === 'desktop' ? { action: 'welcome' } : { action: 'close', id });
   return closeTab(id);
 }
+function directoryInput(value, tab) {
+  if (value === '~') return homeDirectory(tab);
+  if (value.startsWith('~/')) return join(homeDirectory(tab), value.slice(2));
+  return join(tab.cwd, value);
+}
 const names = namesUI({
   modal, call, active, escape, notice, within: (directory, root) => withinPath(directory, root),
   displayDirectory: homeRelativePath,
   mobile: () => boot.interface === 'mobile',
-  resolveDirectory(value, tab) {
-    if (value === '~') return homeDirectory(tab);
-    if (value.startsWith('~/')) return join(homeDirectory(tab), value.slice(2));
-    return join(tab.cwd, value);
-  },
+  resolveDirectory: directoryInput,
+  enteredDirectory: (value, tab) => enteredPath(value, tab, directoryInput(value, tab)),
   async open(result, tab, { keepDirectory, keepDraft } = {}) {
     if (!tabs.includes(tab)) return;
     if (tab.worldRoot && !withinPath(result.path, tab.worldRoot)) {
@@ -2298,12 +2306,14 @@ function settings(category = 'appearance', recent) {
   const eternalSettings = mobile
     ? '<p>Use /dev/llm for local workspace help. Live agents run on a Unix host.</p><div class="shell-settings-actions"><button type="button" data-command="eternal">Open /dev/llm</button><button type="button" data-command="mobile-connect">Desktop /dev/llm guide</button></div>'
     : `${fields('eternal')}<p class="muted">${confined ? 'Host confinement limits /dev/llm to read-only tools.' : 'Changes apply to new /dev/llm sessions.'}</p>`;
-  const directory = Object.entries({ appearance: 'appearance', profiles: 'profiles', files: 'files', hotkeys: 'alias',
+  const questionsTitle = 'Hey You! Click Me.';
+  const directory = Object.entries({ ...(!mobile && { questions: questionsTitle }), appearance: 'appearance', profiles: 'profiles', files: 'files', hotkeys: 'alias',
     keys: 'panes', presence: 'presence', terminal: 'tty', initial: 'sh', eternal: 'llm', advanced: 'rc' });
   const dialog = modal('/etc', `<form id="settings-form" class="settings-layout"><nav class="settings-directory" aria-label="Settings categories">${directory.map(([name, path]) =>
     `<button type="button" data-category="${name}" aria-controls="settings-section-${name}" aria-pressed="false">${path}</button>`).join('')}</nav><div class="settings-content">
     <section data-section="appearance"><h3>Appearance</h3>${row('Interface size', 'Text throughout the app, in pixels.', number('ui_font_size',14,24))}${row('Editor size', 'Give your words some room.', number('font_size',12,36))}${boot.nativeTerminal ? '' : row('Terminal size', 'Shell text, in pixels.', number('terminal_font_size',12,28))}${boot.capabilities?.terminal === false ? '' : fields('terminal')}${window.YHWH?.three ? row('Impossible surfaces', 'Brief melting type and elastic windows. Paused while typing; respects reduced motion.', `<input type="checkbox" role="switch" name="spatial_effects" ${values.spatial_effects !== 'false' && !['0','false'].includes(values.motion) ? 'checked' : ''}>`) : ''}</section>
     <section data-section="profiles" hidden></section>
+    ${mobile ? '' : `<section data-section="questions" hidden><h3>${questionsTitle}</h3><div data-yhwh-questions></div></section>`}
     <section data-section="files" hidden><h3>Files & editor</h3>${fields('files')}<p class="muted">Other attachments open with your system’s preferred app.</p><p class="muted">Markdown opens in Live Preview. Use Ctrl+E for Source, Ctrl+R for Reading, or choose a view from the toolbar. The language picker controls automatic syntax highlighting.</p><p class="muted">${mobile ? 'Tap a folder to unfold it, then tap it again to enter.' : 'Click to select. Double-click or press Enter to open. Use the chevron to unfold a folder.'} Switch between icons and the list in the Files toolbar.</p></section>
     <section data-section="presence" hidden><h3>Presence</h3>${modeSetting}${fields('presence')}<p><button type="button" data-command="narrative">Continue the walk →</button></p><details class="divine-aside"><summary>Land registry</summary>${word('landRegistry')}</details></section>
     <section data-section="hotkeys" class="hotkeys" hidden></section>
@@ -2370,7 +2380,7 @@ function settings(category = 'appearance', recent) {
   function selectSection(name) {
     for (const section of sections) section.hidden = section.dataset.section !== name;
     for (const item of categories) item.setAttribute('aria-pressed', String(item.dataset.category === name));
-    dialog.querySelector('.settings-content > footer').hidden = ['hotkeys', 'profiles', 'terminal'].includes(name) || (mobile && name === 'eternal');
+    dialog.querySelector('.settings-content > footer').hidden = ['hotkeys', 'profiles', 'terminal', 'questions'].includes(name) || (mobile && name === 'eternal');
     if (name === 'profiles' && !profilesMounted) {
       profiles.mount(dialog.querySelector('[data-section="profiles"]'));
       profilesMounted = true;
@@ -2415,6 +2425,43 @@ function settings(category = 'appearance', recent) {
     categories[next].focus();
   };
   selectSection(category);
+  const questions = dialog.querySelector('[data-yhwh-questions]');
+  if (questions) {
+    const item = dialog.querySelector('[data-category="questions"]');
+    void call('shell:prefix', tab.id, 'image-warning').then(prefix => {
+      if (!questions.isConnected) return;
+      if (prefix === null) {
+        questions.textContent = 'No questions right now.';
+        return;
+      }
+      item.textContent = questionsTitle + ' ⚠️';
+      questions.innerHTML = `<p>The <code>PREFIX</code> environment variable tells me the main directory where I should look for stuff on your system. You have that variable set to <code>${escape(JSON.stringify(prefix))}</code> but it isn’t a directory. Can I set <code>PREFIX</code> to something else? I’d suggest <code>~/.global</code> unless you have a different opinion on the matter.</p>
+        <div class="menu-list"><button type="button" data-prefix-default>Set it to ~/.global</button><button type="button" data-prefix-other>Set it to somewhere else</button><button type="button" data-prefix-leave>Do nothing</button></div>`;
+      async function repair(request) {
+        await call('shell:prefix', tab.id, 'repair-image-prefix', request);
+        if (tab.file?.resolveImage) loadDocumentImages(tab.document, tab.file);
+        if (tabs.includes(tab)) settings('questions');
+      }
+      questions.querySelector('[data-prefix-default]').onclick = () => repair({ default: true }).catch(error => notice(error.message));
+      questions.querySelector('[data-prefix-other]').onclick = async () => {
+        await new Promise(resolve => {
+          dialog.addEventListener('close', resolve, { once: true });
+          dialog.close();
+        });
+        const source = await promptText('Set PREFIX', 'Directory path');
+        if (!tabs.includes(tab)) return;
+        try {
+          if (source) {
+            const literal = /^~(?:\/|$)/.test(source) ? boot.home + source.slice(1) : join(tab.cwd, source);
+            await repair({ path: await enteredPath(source, tab, literal) });
+          } else settings('questions');
+        } catch (error) { settings('questions'); notice(error.message); }
+      };
+      questions.querySelector('[data-prefix-leave]').onclick = () => dialog.close();
+    }).catch(error => {
+      if (questions.isConnected) questions.textContent = error.message;
+    });
+  }
   dialog.querySelector('[data-edit-config]').onclick = async () => { dialog.close(); const filename = await call('config:open'); await openFile(filename); };
   dialog.querySelector('[data-reload-config]').onclick = async () => { pluginKey = ''; await call('config:reload'); await refresh(); for (const item of tabs) scheduleAutosave(item); dialog.close(); notice(ui("configuration-reloaded-")); };
   const form = dialog.querySelector('form');
@@ -2438,9 +2485,10 @@ function settings(category = 'appearance', recent) {
       delete data.default_directory;
       if (startDirectory !== (boot.defaultDirectory || '') && startDirectory) {
         const destination = startDirectory === '~' ? boot.home : join(boot.home, startDirectory.replace(/^~\//, ''));
-        const info = await call('path:stat', destination);
+        const expanded = await enteredPath(startDirectory, tab, destination);
+        const info = await call('path:stat', expanded);
         if (!info.directory) throw new Error('Choose an existing default directory.');
-        if (mobile) startDirectory = info.path;
+        if (mobile || expanded !== destination) startDirectory = info.path;
       }
       const assignedKeys = new Set();
       for (const [id, { key }] of keyControls) {
@@ -2583,7 +2631,7 @@ function toggleMarkdownSource() {
 function renderReading(tab, reading) {
   const dictionary = tab.file.dictionary && renderDictionary(tab.editor.state.doc.toString());
   if (dictionary) reading.innerHTML = dictionary;
-  else renderReadingMarkdown(reading, tab.editor, tab.file.linkPath || tab.file.path);
+  else renderReadingMarkdown(reading, tab.editor, tab.file);
   highlightMarkdownBlocks(reading);
 }
 function changeMarkdownMode(tab, mode, reconfigure = true) {
@@ -3127,6 +3175,12 @@ function fileToolPath(value, tab) {
   return join(tab.cwd, value);
 }
 
+async function enteredPath(value, tab, literal) {
+  if (boot.interface === 'mobile' || !/[$`'"*?\[\\]|^~[^\/]/.test(value)) return literal;
+  const exists = await call('path:stat', literal).then(() => true, () => false);
+  return exists ? literal : call('shell:path', tab.id, value);
+}
+
 function openFileTool(id) {
   const tab = active();
   if (tab.focusView === id && tab.pluginView?.id === id) return tab.pluginView.close();
@@ -3174,7 +3228,7 @@ for (const id of ['grep', 'sed']) addFocusView({ id, title: id, mount(host, { cl
     search: request => call('grep:search', request), cancel: id => call('grep:cancel', id),
     scope: () => ({ tabId: tab.id, cwd: tab.cwd, paths: selectedPaths(tab) }),
     displayPath: filename => pathSpelling(filename, tab),
-    resolvePath: value => fileToolPath(value, tab),
+    resolvePath: value => enteredPath(value, tab, fileToolPath(value, tab)),
     async open(match) {
       if (match.directory) {
         await navigateFiles(match.path, tab);
@@ -3898,6 +3952,7 @@ function terminalMessage(message) {
   const session = eternal ? tab.eternalSession : tab.terminals.find(item => item.id === message.id);
   if (message.type === 'data') session.terminal?.write(message.data);
   if (message.type === 'prompt' && !eternal && tab === active()) emit('shell-commands', tab);
+  if (message.type === 'image-paths' && tab.file?.resolveImage) loadDocumentImages(tab.document, tab.file);
   if (message.type === 'cwd') session.cwd = message.cwd;
   if (message.type === 'exit') {
     if (eternal) endEternal(tab, session, message.code);
@@ -4395,14 +4450,15 @@ function moveWithinPane(direction) {
 $('#location-form').onsubmit = event => {
   event.preventDefault();
   const tab = active();
-  let directory = $('#location').value;
+  const source = $('#location').value;
+  let directory = source;
   const root = tab.worldRoot || tab.systemRoot;
   if (directory === '~' || directory.startsWith('~/')) {
     const home = homeDirectory(tab);
     directory = directory === '~' ? home : join(home, `.${directory.slice(1)}`);
   }
   else if (directory.startsWith('/') && root !== '/' && !withinPath(directory, root)) directory = join(root, '.' + directory);
-  navigateFiles(directory, tab).catch(error => notice(error.message));
+  enteredPath(source, tab, directory).then(directory => navigateFiles(directory, tab)).catch(error => notice(error.message));
 };
 $('#location').onblur = event => {
   event.currentTarget.value = event.currentTarget.dataset.current;

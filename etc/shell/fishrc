@@ -28,6 +28,12 @@ function __yhwh_fish_prompt --on-event fish_prompt
         begin
             printf '%s\0' "$PWD" "$YHWH_CWAT" (string join : -- $PATH) "$PREFIX/bin" "$PREFIX/lib" "$PREFIX/etc"
             printf '%s\0' "__yhwh_prefix=$PREFIX" "__yhwh_prefix_file=$PREFIX_FILE"
+            printf '%s\0' '__yhwh_images=1'
+            for name in PREFIX PREFIXES IMAGE_PATH IMAGE_PATH_IS_RECURSIVE
+                if set -q $name
+                    printf '%s\0' "__yhwh_image_$name="(string join : -- $$name | string collect -a)
+                end
+            end
             for name in (functions --names)
                 printf 'function=%s\0' "$name"
             end

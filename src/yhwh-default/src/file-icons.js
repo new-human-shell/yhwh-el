@@ -3,7 +3,7 @@ import {
   FilePlus, FileText, Folder, FolderOpen, FolderPlus, House, List, Grid2X2,
   FileImage, FileVideo, FileAudio, FileType2, FileSpreadsheet, FileCode,
   FileTerminal, FileArchive, FileBox, NotebookText, Presentation,
-  RefreshCw, createElement,
+  BookOpen, PencilLine, RefreshCw, createElement,
 } from 'lucide';
 import { fileIconType } from '../../lib/file-type.cjs';
 
@@ -15,6 +15,7 @@ const icons = {
   presentation: Presentation,
   folder: Folder, openFolder: FolderOpen, newFolder: FolderPlus, home: House,
   refresh: RefreshCw, list: List, grid: Grid2X2, select: ListChecks, done: Check,
+  read: BookOpen, edit: PencilLine,
 };
 
 export const fileIcons = Object.fromEntries(Object.entries(icons).map(([name, [tag, attrs, children]]) => [

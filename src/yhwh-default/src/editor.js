@@ -11,7 +11,7 @@ import { indentWithTab, insertTab } from '@codemirror/commands';
 import { searchKeymap, highlightSelectionMatches } from '@codemirror/search';
 import { liveMarkdown, wikiLinks, taskMarker, taskCheckbox, toggleTask } from './live-markdown.js';
 import { liveMarkdownBlocks } from './live-markdown-blocks.js';
-import { documentImageURL, sizeImage, wikiImagePattern, wikiImageReference } from './markdown-images.js';
+import { loadDocumentImages, prepareDocumentImage, sizeImage, wikiImagePattern, wikiImageReference } from './markdown-images.js';
 import { dictionaryNote, headingID, wikiPattern, wikiReference } from '../../lib/wiki-link.mjs';
 import { highlightTree, tags } from '@lezer/highlight';
 import { marked } from 'marked';
@@ -67,9 +67,9 @@ export function renderMarkdown(text, filename, context) {
   return markdownTemplate(text.slice(start), filename, context).innerHTML;
 }
 
-function markdownTemplate(text, filename, context) {
+function markdownTemplate(text, filename, context, resolve) {
   const template = document.createElement('template');
-  const forbidden = ['style', 'input', 'form'], attributes = ['style'];
+  const forbidden = ['style', 'input', 'form'], attributes = ['style', 'data-yhwh-image'];
   if (context === 'chat') {
     forbidden.push('button', 'img', 'picture', 'video', 'audio', 'source', 'svg', 'math');
     attributes.push('id', 'name', 'class', 'autofocus', 'tabindex', 'contenteditable', 'download', 'ping', 'target');
@@ -87,17 +87,38 @@ function markdownTemplate(text, filename, context) {
   }
   for (const video of template.content.querySelectorAll('video')) video.tabIndex = 0;
   for (const image of template.content.querySelectorAll('img[src]')) {
-    const src = documentImageURL(image.getAttribute('src'), filename);
-    if (src) image.src = src;
+    prepareDocumentImage(image, image.getAttribute('src'), filename, resolve);
     sizeImage(image);
-    const prose = image.closest('p, td, th');
-    image.classList.toggle('inline-markdown-image', !!prose &&
-      (prose.textContent.trim() !== '' || prose.querySelectorAll('img').length > 1));
+    image.classList.toggle('inline-markdown-image', inlineImage(image));
   }
   return template;
 }
 
-export function renderReadingMarkdown(container, view, filename) {
+function inlineImage(image) {
+  const prose = image.closest('p, td, th');
+  if (!prose) return false;
+  let element = image;
+  while (element.parentElement !== prose) element = element.parentElement;
+  if (element.textContent.trim() || element.querySelectorAll('img').length > 1) return true;
+  for (const direction of ['previousSibling', 'nextSibling']) {
+    for (let node = element[direction]; node; node = node[direction]) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        const lines = node.textContent.split('\n');
+        if (lines.at(direction === 'previousSibling' ? -1 : 0).trim()) return true;
+        if (lines.length > 1) break;
+      } else if (node.localName === 'br') break;
+      else if (node.nodeType === Node.ELEMENT_NODE) return true;
+    }
+  }
+  return false;
+}
+
+export function renderReadingMarkdown(container, view, file) {
+  const template = text => markdownTemplate(text, file.linkPath || file.path, 'document', file.resolveImage).content;
+  const mount = content => {
+    container.replaceChildren(content);
+    loadDocumentImages(container, file);
+  };
   const source = view.state.doc.toString();
   const properties = markdownProperties(source).length;
   const text = source.slice(properties);
@@ -110,7 +131,7 @@ export function renderReadingMarkdown(container, view, filename) {
     },
   });
   if (!tasks.length) {
-    container.replaceChildren(markdownTemplate(text, filename, 'document').content);
+    mount(template(text));
     return;
   }
   // Carry the exact source position through Markdown rendering, including duplicate tasks and empty items.
@@ -122,7 +143,7 @@ export function renderReadingMarkdown(container, view, filename) {
     return part;
   });
   parts.push(text.slice(offset));
-  const { content } = markdownTemplate(parts.join(''), filename, 'document');
+  const content = template(parts.join(''));
   const markers = new RegExp(tag + '(\\d+)\\ue001', 'g');
   const walker = document.createTreeWalker(content, NodeFilter.SHOW_TEXT);
   const nodes = [];
@@ -152,7 +173,7 @@ export function renderReadingMarkdown(container, view, filename) {
     replacement.append(node.data.slice(start));
     node.replaceWith(replacement);
   }
-  container.replaceChildren(content);
+  mount(content);
 }
 
 export function sectionTarget(container, fragments) {
@@ -324,8 +345,9 @@ function presentationExtensions(file, mode, follow) {
   if (file.language === 'markdown') {
     const preview = mode === 'live';
     return [liveMarkdown(follow, preview, file), preview ? liveMarkdownBlocks(
-      source => markdownTemplate(source, file.linkPath || file.path, 'live').content,
+      source => markdownTemplate(source, file.linkPath || file.path, 'live', file.resolveImage).content,
       state => markdownProperties(state.sliceDoc(0, 8192)).length,
+      container => loadDocumentImages(container, file),
     ) : []];
   }
   return [lineNumbers(), file.language === 'plain' ? [] : foldGutter()];

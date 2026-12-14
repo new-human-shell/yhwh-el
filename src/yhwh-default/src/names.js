@@ -12,7 +12,7 @@ const thingTypes = [
   ['custom', 'Custom type'],
 ];
 
-export function namesUI({ modal, call, active, escape, open, resolveDirectory, displayDirectory, within, mobile, notice }) {
+export function namesUI({ modal, call, active, escape, open, resolveDirectory, enteredDirectory, displayDirectory, within, mobile, notice }) {
   const options = types => types.map(([id, label]) => `<option value="${id}">${label}</option>`).join('');
   const report = (form, message = '') => {
     form.querySelector('[role="alert"]').textContent = message;
@@ -115,7 +115,8 @@ export function namesUI({ modal, call, active, escape, open, resolveDirectory, d
       report(form);
       create.disabled = true;
       try {
-        const path = resolveDirectory(fields.directory.value, tab);
+        const path = await enteredDirectory(fields.directory.value, tab);
+        if (!form.isConnected || !dialog.open) return;
         const request = {
           directory: path, kind: fields.kind.value, name: fields.name.value,
           type: fields.type.value === 'custom' ? fields.custom.value.trim() : fields.type.value,
@@ -176,9 +177,12 @@ export function namesUI({ modal, call, active, escape, open, resolveDirectory, d
     }
     form.querySelector('[data-add-place]').onclick = () => add({ kind: 'place' });
     for (const button of form.querySelectorAll('[data-browse]')) button.onclick = () => browse(button.dataset.browse).catch(error => report(form, error.message));
-    form.onsubmit = event => {
+    form.onsubmit = async event => {
       event.preventDefault();
-      update(resolveDirectory(form.elements.directory.value, tab), true);
+      try {
+        const directory = await enteredDirectory(form.elements.directory.value, tab);
+        if (form.isConnected && dialog.open) await update(directory, true);
+      } catch (error) { report(form, error.message); }
     };
     render(prefixes);
   }

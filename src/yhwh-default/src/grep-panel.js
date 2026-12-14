@@ -123,8 +123,9 @@ export function showGrep({ panel, search, cancel, scope, displayPath, resolvePat
     try {
       const time = fields.timeField.value ? {
         field: fields.timeField.value, comparison: fields.comparison.value,
-        ...(fields.timeBasis.value === 'reference' ? { reference: resolvePath(fields.reference.value.trim()) } : { days: number(fields.days) }),
+        ...(fields.timeBasis.value === 'reference' ? { reference: await resolvePath(fields.reference.value.trim()) } : { days: number(fields.days) }),
       } : undefined;
+      if (requestId !== id) return;
       const result = await search({ id, tabId, cwd, paths: scopeField.value === 'selection' ? paths : [],
         mode: fields.mode.value, pattern: pattern.value, recursive: fields.recursive.checked,
         ignoreCase: fields.ignoreCase.checked, hidden: fields.showHidden.checked, type: fields.type.value,
