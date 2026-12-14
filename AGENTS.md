@@ -1,5 +1,20 @@
 # YHWH El
 
+## Desktop launches
+
+Start El and Three through the desktop CLI in a separate session. Return
+after spawning and keep terminal streams with the calling shell. Append
+app output to the installation prefix's `var/log/yhwh`, with a fallback to
+`yhwh/desktop.log` under the XDG state directory when the prefix can't be
+written. Keep terminal tools on the caller's streams.
+
+## Desktop branding
+
+Use the Paleo-Hebrew `𐤉𐤄` mark for the desktop launcher and Electron
+window icon, and `𐤉𐤄𐤅𐤄` for the title bar. Edit the launcher artwork in
+`share/yhwh/assets/icon.svg` and run `node src/tools/icons.cjs` to export
+the desktop variants. Keep the title bar's About action and layout.
+
 ## Links in Markdown
 
 Live Preview and Reading follow a link on click or tap. Ctrl/Cmd-click
@@ -18,12 +33,19 @@ including middle-click on X11.
 
 ## Opening files
 
-Route ordinary file opens through the shared workspace and session. Decide
-whether to edit from the file's bytes. Use names, MIME, shebangs and source
-content to choose syntax highlighting. Edit readable text under its original
-path and preserve its encoding on save. Open binary files through the
-host's default application. Keep explicit media previews, Markdown embeds
-and Root db artifacts available in the workspace. Run the shared backend
+Route file opens through the shared workspace and session. Decide whether
+to edit from the file's bytes. A single click in the desktop navigator
+opens the full editor for text and the workspace viewer for supported
+binary types. Double-click or press Enter on a binary file to use the
+host's default application. Keep Open in system app available in the
+context menu. The PDF preference applies to opens outside these gestures.
+
+Use names, MIME, shebangs and source content to choose a CodeMirror
+language. Use Linguist's filenames, suffixes, and interpreters for fallback
+hints backed by an available grammar. Register new grammars in
+`src/lib/editor-language.mjs`. Edit readable text under its original path
+and preserve its encoding on save. Keep explicit media previews, Markdown
+modes and embeds, and Root db artifacts available. Run the shared backend
 tests and the workspace preview UI test in El and Three after changes.
 
 ## Images in Markdown
@@ -69,16 +91,25 @@ their inactive delimiters and use the same typography and margins as Reading.
 ## Workspace modes
 
 Keep the mode on the app tab. Use ls for the ordinary side pane and ed
-for single-click file opening with the side pane and document visible.
-Use cd for directory navigation across the whole work area. Reuse the
-tab's cwd, working shell, and directory history. Open folders in cd on
-one click. Ctrl+1, Ctrl+2, and Ctrl+3 select Icons, List, and Details.
+to keep the side pane and document visible. Use cd for directory
+navigation across the whole work area. Reuse the tab's cwd, working
+shell, and directory history. Open folders in cd on one click.
+Ctrl+1, Ctrl+2, and Ctrl+3 select Icons, List, and Details.
 
 Use tty for the tab's existing Unix terminal at full size. Keep the
 live shell and its scrollback when switching modes. Ctrl+G returns to the
 mode that opened tty. Run command-line agents in that shell. Keep Ctrl+P
 available throughout the work area. Keep display sizes under /etc and
 use the yhwh settings to control mail, media, merch, and house reminders.
+
+## Pane shortcuts
+
+Use Left, Down, Up, Right and H, J, K, L as matching directions.
+Alt+Shift moves an existing divider by the configured pixel step and
+keeps focus. Ctrl+Shift steps Files or Terminal through hidden, split,
+and maximized. Keep these chords on the shared pane commands. Use
+Settings → Hotkeys to inspect and rebind each chord. Native desktop
+sessions forward the arrows by default.
 
 ## Root db
 
@@ -116,11 +147,25 @@ exercise the desktop flow with a fixture agent.
 
 ## Environment
 
-Read exported variables from the tab's prompt state. Before a shell opens,
-use the environment it will inherit. Keep PATH rows, the installation
-PREFIX, and individual variable changes in ordinary exports and unsets in
-`~/.rc`. Keep PREFIXES in the shared `PREFIX_FILE` profile with disabled
-rows as comments, so Root's shell and Names and Places read the same order.
-Use the prefix layout to project the bin, lib, Python, and manual paths.
-Changes apply to open tab shells at their prompts. Check directory access
-without creating directories or changing permissions from this view.
+Read the authored env sketch in the Root checkout at
+`doc/yhwh-env-prompt.md`. The original is archived under
+`notarealdeveloper/var-yamr/20261214-YHWH-ENV-PROMPT.md`.
+
+Read the environment from the shell and show its home paths as `~`. Preserve
+original spellings and literal tildes during edits. Keep the Env tabs All,
+Prefixes, Paths, CDPATH, and ~/.rc. Make prefix-provided rows grey and keep
+their order and enabled state editable.
+
+Use ordinary shell commands in `$PREFIX/etc/rc`. Link `~/.rc` through
+`$PREFIX/etc/.rc` to that file and show its source in the ~/.rc tab.
+Evaluate the file in the shell to recover the settings. Commit only
+`etc/rc` in the prefix repository with `etc/rc` as the entire commit
+message. Apply edits to open Bash tab shells at their prompts. Keep
+app-specific shell settings in the YHWH user configuration as
+`settings.rc`.
+
+Use each enabled prefix's `bin` and `lib/bash` on PATH and source its Bash
+completion files. Add `lib` to LD_LIBRARY_PATH and `lib/python` to
+PYTHONPATH. Project MANPATH from the relative entries in MANDIRS, which
+defaults to `etc/man:share/man`. Keep `prefix(7)`, `prefixes(7)`, and
+`rc(5)` aligned with the implementation.

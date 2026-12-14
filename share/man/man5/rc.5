@@ -1,0 +1,77 @@
+.TH RC 5
+.SH NAME
+rc \- YHWH environment startup file
+.SH DESCRIPTION
+YHWH's
+.B env
+view uses the shell environment to show the values your programs receive.
+Its
+.B ~/.rc
+tab displays the shell source that sets up that environment.
+Use
+.B "env > CDPATH"
+to control which other directories Bash searches for
+.B cd
+with a relative argument.
+.PP
+The startup file uses shell commands to build the environment.
+.B add_to_prefixes
+adds a directory to
+.BR PREFIXES .
+.B add_to_path
+adds a directory to
+.BR PATH .
+Ordinary
+.B export
+and
+.B unset
+set and remove individual variables.
+.PP
+The generated file calls
+.B yhwh_project_prefixes
+after setting its list of prefixes. It can then use
+.B disable_path_entry
+and
+.B order_path_entries
+to adjust a projected or inherited directory. Pass the variable name
+first, followed by the directory or directories.
+.PP
+YHWH saves changes in
+.I $PREFIX/etc/rc
+and commits that file in the prefix's Git repository with the subject
+.BR etc/rc .
+Use
+.B "git -C \(dq$PREFIX\(dq log -- etc/rc"
+to see earlier versions.
+.SH EXAMPLE
+Part of a startup file with three prefixes and an explicit PATH directory:
+.PP
+.nf
+unset PREFIXES
+add_to_prefixes "/"
+add_to_prefixes "/usr"
+add_to_prefixes "/usr/local"
+export PREFIXES="$PREFIXES"
+export PREFIX="$HOME/.global"
+yhwh_project_prefixes
+add_to_path "/some/random/place"
+.fi
+.SH FILES
+.TP
+.I ~/.rc
+The startup entry point linked to
+.IR $PREFIX/etc/.rc .
+.TP
+.I $PREFIX/etc/.rc
+A link to
+.IR rc
+in the same directory.
+.TP
+.I $PREFIX/etc/rc
+The shell source tracked by Git.
+.SH SEE ALSO
+.BR bash (1),
+.BR git (1),
+.BR yhwh-el (1),
+.BR prefix (7),
+.BR prefixes (7)

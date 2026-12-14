@@ -4,4 +4,4 @@
 - Fit xterm only when its active element has usable visible dimensions. A hidden ancestor must not resize the live shell to a tiny fallback grid. Send PTY resize messages only when rows or columns actually change, and refit after docking, revealing, expanding, and window resizing.
 - Stop panel drops at the first accepting target. A drop must not bubble into the panel's former container and immediately move it back. Header controls must not initiate panel drags.
 - Provide **Dock below** on a side/center terminal and **Dock terminal below document** in the command palette. Expanding the terminal also returns it to the main area, so a misplaced panel always has a visible recovery path.
-- Ctrl+Shift+Up/Down adjust the bottom split height in both directions. If the terminal is docked at the side or center, the height shortcut returns it below the document before resizing.
+- Ctrl+Shift+Up/Down and Ctrl+Shift+K/J step the terminal between hidden, split, and vertically maximized. On an open bottom split, Alt+Shift+Up/Down and Alt+Shift+K/J move the divider by the configured step and keep focus in place.

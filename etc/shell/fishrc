@@ -1,7 +1,4 @@
 fish_add_path --path --append "$YHWH_USER_PREFIX/bin"
-if set -q __yhwh_environment_path
-    set -gx PATH (string split : -- "$__yhwh_environment_path")
-end
 set -q PREFIX; or set -gx PREFIX "$HOME/.global"
 
 function __yhwh_fish_glass_prompt

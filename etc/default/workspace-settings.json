@@ -6,7 +6,7 @@
     "ask_at": { "label": "Confirm bookmark changes", "description": "Ask before setting the working bookmark in Files.", "type": "boolean" },
     "file_manager": { "label": "Show file manager at startup", "description": "Open new tabs with Files visible.", "type": "boolean" },
     "autosave": { "label": "Autosave", "description": "Save edits after a short pause. Conflicts pause autosave for review.", "type": "boolean" },
-    "pdf_open": { "label": "Open PDFs", "description": "Choose once for all PDFs, or ask each time.", "choices": { "ask": "Ask each time", "preview": "Preview here", "external": "System app" } }
+    "pdf_open": { "label": "Open PDFs from links and commands", "description": "Choose a viewer or ask each time.", "choices": { "ask": "Ask each time", "preview": "Preview here", "external": "System app" } }
   },
   "terminal": {
     "workspace_shell_cursor": { "label": "Shell cursor", "description": "Cursor shape in the new-tab shell.", "choices": { "ibeam": "I-beam", "block": "Block" } },

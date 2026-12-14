@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { fileIconType, imageName } = require('../../lib/file-type.cjs');
+const { fileIconType, imageName } = require('../../lib/file-mime.cjs');
 
 test('Files uses its existing media and language data for file icons without reading files', () => {
   const examples = {

@@ -3,7 +3,8 @@ const path = require('node:path');
 const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const exec = promisify(execFile);
-const { fileType, mediaViewer } = require('./file-type.cjs');
+const { fileType } = require('./file-type.cjs');
+const { mediaViewer } = require('./file-mime.cjs');
 const { decodeTextFile, encodeTextFile, isPdf, textFileEncoding } = require('./text-file.mjs');
 const { createHash } = require('node:crypto');
 const version = (stat, bytes) => `${stat.mtimeMs}:${stat.size}:${createHash('sha256').update(bytes).digest('hex')}`;
@@ -63,20 +64,23 @@ async function info(filename, config, languageRules) {
   return (await inspect(filename, config, languageRules)).result;
 }
 
-async function read(filename, config, languageRules, { previewMedia = false } = {}) {
+async function read(filename, config, languageRules, { previewMedia = false, binaryAction } = {}) {
   const { stat, prefix, result } = await inspect(filename, config, languageRules);
   filename = result.path;
   const binary = { ...result, kind: 'binary', external: true };
   if (isPdf(prefix)) {
-    const preview = previewMedia || ['ask', 'preview'].includes(config?.pdf_open);
+    const preview = previewMedia || binaryAction === 'preview'
+      || (binaryAction !== 'external' && ['ask', 'preview'].includes(config?.pdf_open));
     if (!preview || stat.size > maxPdfSize) return binary;
     return { ...result, kind: 'pdf', bytes: new Uint8Array(await fs.readFile(filename)) };
   }
-  if (previewMedia && mediaViewer(result.viewer)) return { ...result, kind: result.viewer };
-  if (stat.size > maxTextSize) return binary;
+  const media = mediaViewer(result.viewer) ? { ...result, kind: result.viewer } : null;
+  if (previewMedia && media) return media;
+  const fallback = binaryAction === 'preview' && media ? media : binary;
+  if (stat.size > maxTextSize) return fallback;
   const bytes = await fs.readFile(filename);
   const text = decodeTextFile(bytes);
-  if (!text) return binary;
+  if (!text) return fallback;
   return { ...result, ...text, modified: version(stat, bytes), kind: 'text', viewer: null, external: false, newline: text.content.includes('\r\n') ? '\r\n' : '\n' };
 }
 

@@ -15,7 +15,7 @@ The layers, from least to most specific, are:
 4. `~/.yhwh/etc/keys` or the prefix selected by `YHWH_USER_PREFIX`.
 5. Each existing ancestor `.yhwh/etc/keys`, starting at `/` and ending at the
    current directory. A deeper directory overrides its ancestors.
-6. Key directives in `~/.rc`. A later line for the same chord wins.
+6. Key directives in the user configuration directory's `settings.rc`. A later line for the same chord wins.
 
 No directory is created in a browsed project. A `.yhwh` prefix is optional.
 Tab changes and directory navigation select the corresponding configuration.
@@ -112,8 +112,8 @@ you can enter in a text editor.
 ```
 
 El, Three, Shdi, Shaddai, and the shared GTK workspace evaluate the
-`yhwh_keys` Bash array from the same `~/.rc` file. The array can use ordinary
-shell variables, conditionals, and appends.
+`yhwh_keys` Bash array from `settings.rc`. The array can use ordinary shell
+variables, conditionals, and appends.
 
 ```bash
 yhwh_keys=(
@@ -178,7 +178,7 @@ files and this reusable conversion are the configuration.
 ## Prefix shell configuration
 
 Every prefix can contain `etc/profile`, a normal Bash source file. It runs
-before the scoped `rc` and Three's visual settings. In `~/.rc`, `yhwh_`
+before the scoped `rc` and Three's visual settings. In `settings.rc`, `yhwh_`
 assignments set initial app values, and `# yhwh-key` directives bind actions.
 The app reads assignments in a noninteractive Bash with `YHWH_CONFIG_ONLY=1`.
 Prefix and directory settings can refine those defaults. Profile variables can
@@ -195,9 +195,8 @@ The effective layout variables select those paths beneath each active prefix.
 Profiles execute with `YHWH_PREFIX` set to their prefix; legacy relative asset
 paths retain their previous base-directory behavior. `etc/profile` and legacy
 rc files follow the existing owner/permissions rules for shell configuration.
-On Unix, desktop and Shaddai start Bash by default. New tabs source
-`~/.bashrc`, the legacy YHWH shell setup when present, and `~/.rc`, followed by
-prefix profiles, prefix bashrc files, and completion files in hierarchy order.
+On Unix, desktop and Shaddai start Bash by default. New tabs read the host
+startup and prefix profiles, then apply the environment in `~/.rc`.
 `YHWH_NO_SHELL_RC=1` skips home shell configuration. Set `yhwh_home_rc=no`
 in the launch environment or a prefix profile to skip the host rc.
 `YHWH_SHELL` selects a different shell.
@@ -205,22 +204,21 @@ Windows defaults to PowerShell. **logos** lists active aliases, shell functions,
 and executables in the prefix’s bin directory.
 Bash-specific prefix completions are loaded only in Bash.
 
-**Manage ~/.rc** in `/lib` installs
-the optional shell setup. `~/.rc` links to `~/.global/etc/rc`. The setup keeps
-PATH, completion, `getat`, and `setat` in a companion file sourced by one line
-in the rc. **Connect shell startup** adds a guarded source line. To connect it
-by hand, put this line in `~/.bashrc` or `~/.zshrc`:
+**Manage ~/.rc** in `/lib` opens the startup file. `~/.rc` links through
+`$PREFIX/etc/.rc` to the tracked `$PREFIX/etc/rc`. **Connect shell startup**
+adds a guarded source line. To connect it by hand, put this line near the
+end of `~/.bashrc`:
 
 ```sh
 . "$HOME/.rc"
 ```
 
-`yhwh rc --rc-only` installs the setup from the command line. User commands
-and keyboard directives stay in the rc.
+`yhwh rc --rc-only` installs the setup from the command line. See `rc(5)`
+for the startup file format and history.
 
-Desktop Settings writes scoped assignments in `~/.rc`. Specific scopes override
-broader ones, and later assignments at the same scope win. Existing prefix settings
-in `etc/settings.d` remain readable.
+Desktop Settings writes scoped assignments in `settings.rc` under
+`${YHWH_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yhwh}`. Specific scopes
+override broader ones, and later assignments at the same scope win.
 
 To source a file on each successful `cd`, set `yhwh_cd_rc=.yhwh/etc/cd` in
 your shell profile. Relative paths are resolved in the new working directory.
@@ -262,13 +260,13 @@ the selection. Closing the final graphical workspace tab opens Welcome after
 the normal unsaved-file check.
 Reopening starts a new shell, since the closed shell process has exited.
 
-| Action | Default |
+| Action | El and Three defaults |
 | --- | --- |
 | Move left, down, up, right in the current pane | Ctrl+H/J/K/L |
 | Move focus left, down, up, right | Alt+H/J/K/L |
-| Move the divider left, down, up, right | Alt+Shift+H/J/K/L |
-| Show or maximize Files / restore or hide Files | Ctrl+Shift or Alt+Shift with Right / Left |
-| Show or maximize terminal vertically / restore or hide terminal | Ctrl+Shift or Alt+Shift with Up / Down |
+| Move a visible divider left, down, up, right | Alt+Shift with Left/Down/Up/Right or H/J/K/L |
+| Show or maximize Files / restore or hide Files | Ctrl+Shift with Right or L / Left or H |
+| Show or maximize terminal vertically / restore or hide terminal | Ctrl+Shift with Up or K / Down or J |
 | Focus Editor, Files, Terminal | Ctrl+Alt+1/2/3 |
 | Cycle Files, Shell, and main pane | F6 / Shift+F6 or Ctrl+F6 / Ctrl+Shift+F6 |
 | Open sh | Ctrl+Alt+I |
@@ -277,9 +275,12 @@ Reopening starts a new shell, since the closed shell process has exited.
 | Go back or forward in folder history | Alt+`[` / Alt+`]` |
 | Visit the parent from Files | Alt+Backspace |
 
-The divider moves with focus and the draft still in place. Ctrl and Alt
-arrows without Shift go to the focused control. Shell and agent input also receives
-Ctrl+H/J/K/L. Alt+`[` returns one level from a letter, catalog, or inbox.
+The divider moves one step while keeping focus and the draft in place.
+**Settings → Pane sizing** controls the step. Cinnamon and QDE forward the
+shifted arrows to YHWH by default, including when a native tab has focus.
+Ctrl and Alt arrows without Shift go to the focused control. Shell and agent
+input also receives Ctrl+H/J/K/L. Alt+`[` returns one level from a letter,
+catalog, or inbox.
 Ctrl bindings are literal. A `meta` file can define a separate Command binding
 on macOS.
 
@@ -303,4 +304,4 @@ Browser modules need a graphical JavaScript host. Obsidian uses the same
 numbered shortcuts within its current document tab group and its own dividers
 for resizing. Open **YHWH Hotkeys** in the command palette or YHWH plugin
 settings to configure supported actions. Linux and macOS use `yhwh` on PATH
-to edit `~/.rc`. Mobile Obsidian writes `.bshrc` at the vault root.
+to edit `settings.rc`. Mobile Obsidian writes `.bshrc` at the vault root.

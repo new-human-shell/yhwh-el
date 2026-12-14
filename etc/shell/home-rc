@@ -1,4 +1,4 @@
-# Source the portable home configuration once in this shell.
+# The application passes managed exports to shells other than Bash.
 if [ "${__yhwh_home_rc_loaded:-}" != 1 ] && [ -f "$HOME/.rc" ] && [ -r "$HOME/.rc" ]; then
     __yhwh_home_rc_loaded=1
     __yhwh_legacy_rc=
@@ -6,6 +6,9 @@ if [ "${__yhwh_home_rc_loaded:-}" != 1 ] && [ -f "$HOME/.rc" ] && [ -r "$HOME/.r
     while IFS= read -r __yhwh_rc_line || [ -n "$__yhwh_rc_line" ]; do
         __yhwh_rc_line=${__yhwh_rc_line#"${__yhwh_rc_line%%[![:space:]]*}"}
         case $__yhwh_rc_line in
+            '# YHWH managed shell environment')
+                [ -n "${BASH_VERSION:-}" ] || __yhwh_legacy_rc=1
+                break ;;
             '# yhwh-origin: '/*) __yhwh_rc_origin=1; continue ;;
             ''|'#'*) continue ;;
             /*|'~'|'~/'*|'$'*/*) __yhwh_legacy_rc=1 ;;

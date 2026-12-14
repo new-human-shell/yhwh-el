@@ -6,7 +6,6 @@ if [[ ${YHWH_NO_SHELL_RC:-} != 1 ]]; then
         __yhwh_bshrc_loaded=1
         . ~/.bshrc
     fi
-    . "${BASH_SOURCE[0]%/*}/home-rc"
     if ! declare -F refresh_prefixes >/dev/null; then
         # Root's startup uses PREFIX when assembling its default prefix list.
         if declare -F __yhwh_terminal_environment >/dev/null; then __yhwh_terminal_environment; fi
@@ -78,6 +77,13 @@ __yhwh_command_names() {
     done
 }
 . "$YHWH_SHELL_LIB"
+if [[ ${YHWH_NO_SHELL_RC:-} != 1 && -r ~/.rc ]]; then
+    if [[ ${__yhwh_managed_rc_loaded:-} == 1 ]]; then
+        . ~/.rc
+    else
+        . "${BASH_SOURCE[0]%/*}/home-rc"
+    fi
+fi
 . "${BASH_SOURCE[0]%/*}/directory-shortcuts"
 if __yhwh_completion=$(command yhwh completion --print bash 2>/dev/null) && [[ -n $__yhwh_completion ]]; then
     . /dev/stdin --with-dirs <<< "$__yhwh_completion"

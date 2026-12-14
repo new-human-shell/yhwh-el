@@ -149,17 +149,23 @@ const path = require('node:path');
       window.testTerminalKeys = [];
       window.YHWH.active().terminal.onData(data => window.testTerminalKeys.push(data));
     });
-    for (const key of ['Control+ArrowLeft', 'Alt+ArrowUp', 'Control+d', 'Control+Shift+ArrowUp', 'Alt+Shift+ArrowDown']) {
+    for (const key of ['Control+ArrowLeft', 'Alt+ArrowUp', 'Control+d']) {
       await page.keyboard.press(key);
     }
-    assert.deepEqual(await page.evaluate(() => window.testTerminalKeys), ['\x1b[1;5D', '\x1b[1;3A', '\x04']);
+    const maximized = () => page.evaluate(() => window.YHWH.active().expanded === 'terminal');
+    await page.keyboard.press('Control+Shift+ArrowUp'); assert.equal(await maximized(), true);
+    await page.keyboard.press('Control+Shift+j'); assert.equal(await maximized(), false);
     assert.equal((await terminal.boundingBox()).height, initialHeight);
-    await page.keyboard.press('Control+e'); await page.keyboard.press('Control+u');
+    await page.keyboard.press('Control+Shift+k'); assert.equal(await maximized(), true);
+    await page.keyboard.press('Control+Shift+ArrowDown'); assert.equal(await maximized(), false);
+    assert.equal((await terminal.boundingBox()).height, initialHeight);
     await page.keyboard.press('Alt+Shift+k');
-    assert.ok((await terminal.boundingBox()).height > initialHeight);
+    assert.equal((await terminal.boundingBox()).height, initialHeight + 24);
     assert.equal(await page.evaluate(() => document.activeElement === window.YHWH.active().terminal.textarea), true);
-    await page.keyboard.press('Alt+Shift+j');
+    await page.keyboard.press('Alt+Shift+ArrowDown');
     assert.equal((await terminal.boundingBox()).height, initialHeight);
+    assert.deepEqual(await page.evaluate(() => window.testTerminalKeys), ['\x1b[1;5D', '\x1b[1;3A', '\x04']);
+    await page.keyboard.press('Control+e'); await page.keyboard.press('Control+u');
     const divider = await terminal.getByRole('separator', { name: 'Resize terminal' }).boundingBox();
     const x = divider.x + divider.width / 2, y = divider.y + divider.height / 2;
     await page.mouse.move(x, y);

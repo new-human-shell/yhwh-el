@@ -8,14 +8,14 @@ const scopeStart = ": <<'YHWH_SCOPED_SETTINGS'";
 const scopeEnd = 'YHWH_SCOPED_SETTINGS';
 const importedKeys = '# yhwh-imported-legacy-keys';
 const originHeader = /^# yhwh-origin: [^\r\n]+\r?\n/;
-const userRc = (home = os.homedir()) => path.join(home, '.rc');
-const userRcTarget = (home = os.homedir()) => path.join(home, '.global', 'etc', 'rc');
+const legacyUserRc = home => path.join(home, '.rc');
+const legacyUserRcTarget = home => path.join(home, '.global', 'etc', 'rc');
 const legacyShellRc = (home = os.homedir()) => path.join(home, '.bshrc');
-function legacyConfig(home) {
+function userDirectory(home = os.homedir()) {
   const env = home === os.homedir() ? process.env : {};
-  return path.join(env.YHWH_CONFIG_HOME || path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'yhwh'), 'rc');
+  return env.YHWH_CONFIG_HOME || path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'yhwh');
 }
-const stat = filename => fs.lstat(filename).catch(error => { if (error.code !== 'ENOENT') throw error; });
+const userRc = (home, directory = userDirectory(home)) => path.join(directory, 'settings.rc');
 
 function legacyScopes(source) {
   const first = source.split(/\r?\n/).find(line => line.trim() && !line.trimStart().startsWith('#')) || '';
@@ -41,56 +41,48 @@ function rcParts(source = '') {
   return { shell: shell.join('\n'), scoped: scoped.join('\n') };
 }
 
-async function readUserRc(home = os.homedir()) {
-  const file = userRc(home), target = userRcTarget(home);
-  const link = await stat(file);
-  if (link?.isSymbolicLink() && path.resolve(home, await fs.readlink(file)) !== target)
-    throw new Error(`${file} already links to another file.`);
-  const existing = await stat(target);
-  if (existing && !existing.isFile()) throw new Error(`${target} must be a regular configuration file.`);
-  return readShellFile(link ? file : target);
+async function legacySettings(home) {
+  const contents = await readShellFile(legacyUserRc(home)) ?? await readShellFile(legacyUserRcTarget(home));
+  if (!contents) return null;
+  const source = contents.replace(/^# YHWH managed shell environment\r?\n(?:\r?\n)?/, '');
+  const { shell, scoped } = rcParts(source);
+  const header = originHeader.exec(source)?.[0] || (/[\r\n]/.test(home) ? '' : `# yhwh-origin: ${home}\n`);
+  const appShell = shell.replace(originHeader, '')
+    .replace(/^# BEGIN YHWH environment\r?\n[\s\S]*?^# END YHWH environment(?:\r?\n|$)/m, '')
+    .replace(/^# >>> YHWH environment >>>\r?\n[\s\S]*?^# <<< YHWH environment <<<(?:\r?\n|$)/m, '')
+    .replace(/^\[ ! -r .* # yhwh-shell-setup(?:\r?\n|$)/m, '');
+  // Preserve the surrounding Bash when the user uses executable app
+  // settings, including variables and conditionals that build yhwh_keys.
+  const usesAppSettings = /^\s*(?:(?:export|declare -a)\s+)?yhwh_\w+(?:\+)?=/m.test(appShell);
+  const keys = appShell.split(/(?<=\n)/).filter(line => /^\s*#\s*yhwh-(?:key\s|imported-legacy-keys\b)/.test(line)).join('');
+  const prelude = usesAppSettings ? appShell.trimEnd() : keys.trimEnd();
+  if (!prelude && !scoped.trim()) return null;
+  return header + (prelude ? prelude + '\n' : '') + (scoped.trim() ? scopedBlock(scoped) : '');
 }
 
-async function ensureUserRc(home = os.homedir()) {
-  const file = userRc(home), target = userRcTarget(home);
-  await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
-  const link = await stat(file);
-  await readUserRc(home);
-  if (link && !link.isSymbolicLink()) {
-    if (!link.isFile()) throw new Error(`Choose a regular config file for ${file}.`);
-    try { await fs.link(file, target); }
-    catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      const other = await stat(target);
-      if (!other?.isFile() || other.ino !== link.ino || other.dev !== link.dev)
-        throw new Error(`Both ${file} and ${target} contain configuration.`);
-    }
-    const staging = await fs.mkdtemp(path.join(home, '.yhwh-rc-'));
-    try {
-      const replacement = path.join(staging, 'rc');
-      await fs.symlink(target, replacement);
-      const current = await stat(file);
-      if (!current?.isFile() || current.ino !== link.ino || current.dev !== link.dev)
-        throw new Error(`${file} changed on disk. Reload it and try again.`);
-      await fs.rename(replacement, file);
-    } finally { await fs.rm(staging, { recursive: true, force: true }); }
+async function readUserRc(home = os.homedir(), directory, { legacy = true } = {}) {
+  const source = await readShellFile(userRc(home, directory));
+  return source === null && legacy ? legacySettings(home) : source;
+}
+
+async function ensureUserRc(home = os.homedir(), directory) {
+  const file = userRc(home, directory);
+  if (await readShellFile(file) !== null) return file;
+  const location = path.dirname(file);
+  let source = await legacySettings(home);
+  if (source === null) {
+    const legacy = await readShellFile(path.join(location, 'rc'));
+    const origin = path.resolve(location);
+    source = legacy && !/[\r\n]/.test(origin) ? `# yhwh-origin: ${origin}\n${scopedBlock(legacy)}` : '';
   }
-  if (!await stat(target)) {
-    const legacy = legacyConfig(home);
-    const source = await readShellFile(legacy);
-    const origin = path.dirname(path.resolve(legacy));
-    const imported = source && !/[\r\n]/.test(origin) ? `# yhwh-origin: ${origin}\n${scopedBlock(source)}` : '';
-    await fs.writeFile(target, imported, { flag: 'wx', mode: 0o600 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
-  }
-  if (!link) await fs.symlink(target, file).catch(async error => {
-    if (error.code !== 'EEXIST' || !(await stat(file))?.isSymbolicLink() || path.resolve(home, await fs.readlink(file)) !== target) throw error;
-  });
-  await readUserRc(home);
+  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  await fs.writeFile(file, source, { flag: 'wx', mode: 0o600 }).catch(error => { if (error.code !== 'EEXIST') throw error; });
+  await readShellFile(file);
   return file;
 }
 
-async function changeUserRc(change, home = os.homedir()) {
-  const file = await ensureUserRc(home);
+async function changeUserRc(change, home = os.homedir(), directory) {
+  const file = await ensureUserRc(home, directory);
   await changeShellFile(file, source => {
     const header = originHeader.exec(source)?.[0] || '';
     return change(legacyScopes(source) ? header + scopedBlock(source.slice(header.length)) : source);
@@ -112,4 +104,4 @@ function adoptLegacyKeys(source, legacy) {
   return header + [importedKeys, ...lines, source.slice(header.length)].join(newline);
 }
 
-module.exports = { userRc, userRcTarget, legacyShellRc, readUserRc, ensureUserRc, changeUserRc, rcParts, scopedBlock, keySource, adoptLegacyKeys };
+module.exports = { userDirectory, userRc, legacyShellRc, readUserRc, ensureUserRc, changeUserRc, rcParts, scopedBlock, keySource, adoptLegacyKeys };

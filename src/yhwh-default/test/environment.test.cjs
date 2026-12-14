@@ -5,69 +5,53 @@ const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
 const environment = require('../app/environment.cjs');
-const { setPrefix } = require('../../lib/prefixes.cjs');
 
-test('save and source environment choices without losing disabled directories', async t => {
-  const previousHome = process.env.HOME;
+test('shell-sourced environment exposes provenance and persists sparse changes', async t => {
   const home = await fs.mkdtemp(path.join(os.tmpdir(), 'yhwh-env-'));
+  const previousHome = process.env.HOME;
   process.env.HOME = home;
   t.after(async () => {
-    process.env.HOME = previousHome;
+    if (previousHome === undefined) delete process.env.HOME;
+    else process.env.HOME = previousHome;
     await fs.rm(home, { recursive: true, force: true });
   });
-
   const prefix = path.join(home, "my tools");
-  const other = path.join(home, 'other');
-  await Promise.all([prefix, other].flatMap(directory =>
-    ['bin', 'etc/man/man1', 'lib/python3.13'].map(part => fs.mkdir(path.join(directory, part), { recursive: true }))));
-  const env = { HOME: home, PATH: `/usr/bin:${prefix}/bin:/bin`, PREFIXES: prefix, COLOR_THEME: 'blue sky' };
-  const context = { cwd: home, env, live: true };
-  const open = () => environment.load(context, env);
-  const apply = (name, expected, choice) => environment.save({ name, expected, ...choice }, context, env,
+  const install = path.join(home, '.global');
+  await fs.mkdir(prefix);
+  const env = { HOME: home, PATH: '/usr/bin:/bin', PREFIXES: prefix, COLOR_THEME: 'blue sky' };
+  const context = { cwd: home, env, live: false };
+  const apply = (name, view, choice) => environment.save({ name, expected: view.versions.rc, ...choice }, context,
     () => assert.fail('Literal paths should not require shell expansion'));
 
-  const original = await open();
-  assert.equal(original.prefix, path.join(home, '.global'));
-  assert.equal(original.prefixWarning, 'Directory does not exist.');
-  assert.equal(original.variables.find(row => row.name === 'COLOR_THEME').value, 'blue sky');
-  await apply('PREFIX', original.versions.rc, { value: '~/my tools' });
-  await assert.rejects(apply('PATH', original.versions.rc, { rows: [] }), /changed/);
+  await environment.initialize(context);
+  const initial = await environment.load(context);
+  const projected = initial.rows.PATH.find(row => row.directory === `${prefix}/bin`);
+  assert.deepEqual({ enabled: projected.enabled, prefix: projected.prefix, projected: projected.projected },
+    { enabled: true, prefix, projected: true });
+  assert.equal(initial.rows.MANPATH.find(row => row.directory === `${prefix}/share/man`).prefix, prefix);
+  assert.equal(initial.rows.PYTHONPATH.find(row => row.directory === `${prefix}/lib/python`).prefix, prefix);
+  assert.match(initial.source, /^add_to_prefixes "\$HOME\/my tools"$/m);
+  assert.equal(initial.file, path.join(install, 'etc/rc'));
 
-  const beforePath = await open();
-  await apply('PATH', beforePath.versions.rc, { rows: [
-    { directory: '/bin', enabled: true },
-    { directory: `${prefix}/bin`, enabled: false },
-    { directory: '/usr/bin', enabled: true },
-  ] });
-  const beforeValue = await open();
+  const changed = await apply('PATH', initial, { rows: initial.rows.PATH.map(row =>
+    row.directory === projected.directory ? { ...row, enabled: false } : row) });
+  assert.equal(changed.rows.PATH.find(row => row.directory === projected.directory).enabled, false);
+  assert.match(changed.source, /disable_path_entry PATH/);
+  assert.doesNotMatch(changed.source, /order_path_entries PATH/);
+  await assert.rejects(apply('CDPATH', initial, { rows: [] }), /changed/);
+  const withCdpath = await apply('CDPATH', changed, { rows: [{ directory: '~/my tools', enabled: true }] });
   const multiline = "a'quoted value\nand another line";
-  await apply('COLOR_THEME', beforeValue.versions.rc, { value: multiline });
-  await apply('PREFIXES', beforeValue.versions.prefixes, { rows: [
-    { directory: other, enabled: true },
-    { directory: prefix, enabled: false },
-  ] });
+  const withVariable = await apply('COLOR_THEME', withCdpath, { value: multiline });
+  await assert.rejects(apply('MANDIRS', withVariable, { value: '/etc/man' }), /relative/);
+  const withManuals = await apply('MANDIRS', withVariable, { value: 'doc/man' });
+  assert.ok(withManuals.rows.MANPATH.some(row => row.directory === `${prefix}/doc/man`));
+  assert.ok(!withManuals.rows.MANPATH.some(row => row.directory === `${prefix}/share/man`));
 
-  const result = await open();
-  assert.deepEqual(result.rows.PATH.map(row => [row.directory, row.enabled]), [
-    ['/bin', true], [`${prefix}/bin`, false], ['/usr/bin', true],
-    [`${other}/bin`, true], [`${other}/lib/bash`, true],
-  ]);
-  assert.deepEqual(result.rows.PREFIXES.map(row => [row.directory, row.enabled]), [[other, true], [prefix, false]]);
-  assert.equal(result.prefix, prefix);
-  assert.equal(result.prefixWarning, '');
-  const stored = await environment.readConfig();
-  const exported = execFileSync('/bin/sh', ['-c', '. "$HOME/.rc"; printf "%s\\0" "$PATH" "$PREFIX" "$COLOR_THEME"'], {
-    env: { HOME: home }, encoding: 'utf8',
+  const exported = execFileSync('bash', ['--noprofile', '--norc', '-c',
+    '. "$HOME/.rc"; printf "%s\\0" "$PATH" "$CDPATH" "$COLOR_THEME"'], {
+    env: { ...env, PATH: process.env.PATH }, encoding: 'utf8', cwd: home,
   }).split('\0');
-  assert.deepEqual(exported.slice(0, 3), ['/bin:/usr/bin', prefix, multiline]);
-
-  const projected = await environment.project(env, result.rows.PREFIXES, stored.PATH);
-  assert.equal(projected.PREFIXES, other);
-  assert.equal(projected.PATH, `/bin:/usr/bin:${other}/bin:${other}/lib/bash`);
-  assert.equal(projected.MANPATH, `${other}/etc/man:`);
-  assert.equal(projected.PYTHONPATH, `${other}/lib/python3.13`);
-
-  await setPrefix(prefix, true, env);
-  const enabled = await open();
-  assert.deepEqual(enabled.rows.PREFIXES.map(row => [row.directory, row.enabled]), [[other, true], [prefix, true]]);
+  assert.ok(!exported[0].split(':').includes(`${prefix}/bin`));
+  assert.ok(exported[0].split(':').includes(`${prefix}/lib/bash`));
+  assert.deepEqual(exported.slice(1, 3), [prefix, multiline]);
 });

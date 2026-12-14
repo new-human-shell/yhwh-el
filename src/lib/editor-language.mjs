@@ -1,11 +1,28 @@
 import { languages as bundledLanguages } from '@codemirror/language-data';
-import { LanguageDescription } from '@codemirror/language';
+import { LanguageDescription, LanguageSupport, StreamLanguage } from '@codemirror/language';
 
 const languages = [
   LanguageDescription.of({
     name: 'Makefile', alias: ['make', 'gnumake'], extensions: ['mk', 'mak'],
     filename: /^(?:GNUmakefile|Makefile(?:\..+)?|makefile)$/,
     load: () => import('./makefile-language.mjs').then(module => module.makefile()),
+  }),
+  LanguageDescription.of({
+    name: 'Desktop Entry', alias: ['desktop'], extensions: ['desktop', 'kdelnk'],
+    load: () => import('@codemirror/legacy-modes/mode/properties').then(({ properties }) => {
+      const tokens = { header: 'documentMeta', def: 'propertyName', quote: 'string' };
+      return new LanguageSupport(StreamLanguage.define({
+        ...properties,
+        token(stream, state) {
+          const token = properties.token(stream, state);
+          return tokens[token] || token;
+        },
+      }));
+    }),
+  }),
+  LanguageDescription.of({
+    name: 'Nix', alias: ['nixos'], extensions: ['nix'],
+    load: () => import('@replit/codemirror-lang-nix').then(({ nix }) => nix()),
   }),
   ...bundledLanguages,
 ];

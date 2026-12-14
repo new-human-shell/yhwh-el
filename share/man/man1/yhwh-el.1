@@ -14,6 +14,29 @@ interactive shell. Paths are relative to the caller's working directory.
 Run
 .B yhwh-el --help
 for file operations and session commands.
+.PP
+The desktop runs independently of the terminal that starts it. App output
+goes to
+.I $PREFIX/var/log/yhwh
+or to
+.I $XDG_STATE_HOME/yhwh/desktop.log
+if the prefix log cannot be opened. The default state directory is
+.IR ~/.local/state .
+.PP
+Open
+.B env
+to inspect and edit the shell environment.
+Use
+.B Prefixes
+to choose installation and source directories,
+.B Paths
+to inspect the resulting search paths, and
+.B CDPATH
+to manage the directory search used by
+.BR cd .
+The
+.B ~/.rc
+tab shows the shell source.
 .SH ENVIRONMENT
 .TP
 .B YHWH_NODE
@@ -25,5 +48,8 @@ Use an alternate Electron executable.
 .B YHWH_DATA_DIR
 Set the desktop profile directory.
 .SH SEE ALSO
+.BR rc (5),
+.BR prefix (7),
+.BR prefixes (7),
 .BR yhwh (1),
 .BR yhwh-three (1)

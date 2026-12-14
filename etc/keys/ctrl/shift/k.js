@@ -1,3 +1,2 @@
-// command: markdown-link
-// when: editor
-export default api => api.run('markdown-link');
+// command: terminal-expand
+export default api => api.run('terminal-expand');

@@ -154,6 +154,9 @@ body.theme-light {
 .syntax-italic { font-style: italic; }
 .syntax-strike { text-decoration: line-through; }
 
+.document-content[data-language='desktop entry'] :is(.syntax-meta, .syntax-property) { color: var(--write-ink); }
+.document-content[data-language='desktop entry'] .syntax-string { color: var(--write-muted); }
+
 .document-content [class*='cm-header-'],
 .document-content .live-heading { color: var(--ld-heading); }
 .document-content :is(.cm-header-1, .live-h1, .reading-view h1) { --ld-heading: var(--ld-h1); --heading-size: 2.125em; }

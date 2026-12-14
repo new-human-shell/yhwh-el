@@ -1,0 +1,61 @@
+.TH PREFIXES 7
+.SH NAME
+prefixes \- bring commands, libraries, and manuals into a shell
+.SH DESCRIPTION
+.B PREFIXES
+is an ordered, colon-separated list of directories.
+Add a directory in
+.B "env > Prefixes"
+when you want the shell to discover the files it supplies.
+For each enabled prefix
+.IR d ,
+the shell uses the following layout.
+.TP
+.I d/bin
+Search for commands on
+.BR PATH .
+.TP
+.I d/lib/bash
+Also search for commands on
+.BR PATH .
+In Bash, source the files found in
+.I d/lib/bash/completions
+when that directory exists.
+.TP
+.I d/lib
+Search for shared libraries on
+.BR LD_LIBRARY_PATH .
+.TP
+.I d/lib/python
+Search for Python modules on
+.BR PYTHONPATH .
+The same directory serves every Python version.
+.TP
+.I d/etc/man, d/share/man
+Search for manual pages on
+.BR MANPATH .
+Set
+.B MANDIRS
+to a colon-separated list of relative paths to change these locations
+for all prefixes.
+.PP
+In
+.BR "env > Paths" ,
+grey rows show directories supplied by a prefix. You can disable or move
+individual rows, and add directories that have no prefix.
+.SH EXAMPLE
+Adding
+.I ~/src/tools
+makes commands in
+.I ~/src/tools/bin
+available to your shell. Bash reads completion definitions in
+.I ~/src/tools/lib/bash/completions
+and
+.BR man (1)
+can find a page in
+.IR ~/src/tools/share/man/man1 .
+.SH SEE ALSO
+.BR man (1),
+.BR yhwh-el (1),
+.BR rc (5),
+.BR prefix (7)

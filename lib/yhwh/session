@@ -227,7 +227,6 @@ if [ "${YHWH_GUEST:-}" != 1 ]; then
     if [ -n "${YHWH_SHELL_LIB:-}" ]; then . "${YHWH_SHELL_LIB%/*}/path"; fi
     # User-selected command directories take precedence over the workspace setup.
     if [ "${__yhwh_terminal_rc_loaded:-}" = 1 ]; then __yhwh_terminal_environment; fi
-    if [ "${__yhwh_environment_path+x}" = x ]; then export PATH="$__yhwh_environment_path"; fi
 fi
 __yhwh_previous_pwd=$PWD
 __yhwh_at

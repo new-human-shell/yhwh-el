@@ -1,13 +1,13 @@
 const os = require('node:os');
 const path = require('node:path');
-const { legacyShellRc, readUserRc, changeUserRc } = require('./user-rc.cjs');
+const { userRc, legacyShellRc, readUserRc, changeUserRc } = require('./user-rc.cjs');
 const { readShellFile } = require('./shell-file.cjs');
 const { initPrefix } = require('./user-prefix.cjs');
 const { quote } = require('./shell.cjs');
 
 const prefixTag = ' # yhwh-definition-prefix';
 const pathTag = ' # yhwh-definition-path';
-const assignment = 'export PREFIX=';
+const assignment = 'yhwh_definitions_prefix=';
 
 function normalizePrefix(value, home) {
   if (typeof value !== 'string' || !value.isWellFormed()) throw new Error('Enter an absolute path or start it with ~/.');
@@ -18,13 +18,14 @@ function normalizePrefix(value, home) {
   return path.resolve(expanded);
 }
 
-function storedPrefix(source, home, filename = '~/.rc') {
+function storedPrefix(source, home, filename = userRc(home)) {
   const lines = (source || '').split(/\r?\n/).filter(line => line.endsWith(prefixTag));
   if (!lines.length) return null;
-  const literal = lines[0].slice(assignment.length, -prefixTag.length);
+  const opening = lines[0].startsWith(assignment) ? assignment : 'export PREFIX=';
+  const literal = lines[0].slice(opening.length, -prefixTag.length);
   const value = literal.slice(1, -1).replaceAll("'\\''", "'");
-  if (lines.length !== 1 || !lines[0].startsWith(assignment) || literal !== quote(value)) {
-    throw new Error(`The Files prefix in ${filename} has changed. Check the tagged PREFIX line.`);
+  if (lines.length !== 1 || !lines[0].startsWith(opening) || literal !== quote(value)) {
+    throw new Error(`The Files prefix in ${filename} has changed. Check the tagged prefix line.`);
   }
   return normalizePrefix(value, home);
 }
@@ -43,9 +44,7 @@ async function saveDefinitionPrefix(value, home = os.homedir()) {
     const newline = source.includes('\r\n') ? '\r\n' : '\n';
     const lines = source.split(/\r?\n/).filter(line => !line.endsWith(prefixTag) && !line.endsWith(pathTag));
     if (lines.at(-1) === '') lines.pop();
-    return [...lines, assignment + quote(directory) + prefixTag,
-      'case ":${PATH-}:" in *":${PREFIX%/}/bin:"*) ;; *) export PATH="${PREFIX%/}/bin${PATH:+:$PATH}" ;; esac' + pathTag,
-      ''].join(newline);
+    return [...lines, assignment + quote(directory) + prefixTag, ''].join(newline);
   }, home);
   return directory;
 }

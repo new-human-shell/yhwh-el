@@ -68,13 +68,16 @@ async function start(args) {
   }
   // Electron's Chromium host will not start its sandbox as root on Linux.
   // The GTK launcher provides the same workspace and launch account through WebKitGTK.
-  if (process.platform === 'linux' && process.geteuid?.() === 0 && !three)
-    return execute('yhwh-gtk', attached).catch(error => {
+  const options = { env, detached: true };
+  if (process.platform === 'linux' && process.geteuid?.() === 0 && !three) {
+    process.exitCode = await launchGUI('yhwh-gtk', attached, options).catch(error => {
       if (error.code !== 'ENOENT') throw error;
       throw new Error('Install yhwh-gtk to launch the desktop as root on Linux.');
     });
+    return;
+  }
   if (!require('node:fs').existsSync(paths.output('default', 'ui/renderer.js'))) throw new Error(`Build the app first: make -C ${root} build`);
-  process.exitCode = await launchGUI(require('../../lib/electron.cjs')(), [root, ...attached], { env });
+  process.exitCode = await launchGUI(require('../../lib/electron.cjs'), [root, ...attached], options);
 }
 async function main(argv = process.argv.slice(2), bin = process.env.YHWH_BIN || path.join(paths.root, 'bin')) {
   const [command, ...args] = argv;

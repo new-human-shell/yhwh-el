@@ -3,7 +3,7 @@ import { fileIcons } from './file-icons.js';
 const views = { icons: 'Icons', list: 'List', details: 'Details' };
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-export function createCdMode(container, { changeDirectory, openFile, travel, parent, home, root, toggleHidden, notice, size }) {
+export function createCdMode(container, { changeDirectory, openFile, fileMenu, travel, parent, home, root, toggleHidden, notice, size }) {
   container.innerHTML = `
     <div class="cd-toolbar">
       <div class="cd-places" role="group" aria-label="Directory navigation">
@@ -62,8 +62,22 @@ export function createCdMode(container, { changeDirectory, openFile, travel, par
     if (button.dataset.index !== undefined) {
       const entry = entries[Number(button.dataset.index)];
       if (entry.directory) void go(current => changeDirectory(entry.path, current, true));
-      else if (!entry.broken) void go(current => openFile(entry.path, current));
+      else if (!entry.broken && event.detail <= 1) {
+        void openFile(entry.path, tab, event.detail === 0 ? 'external' : 'preview').catch(error => notice(error.message));
+      }
     }
+  });
+
+  list.addEventListener('dblclick', event => {
+    const button = event.target.closest('.cd-entry:enabled');
+    if (!tab || !button || button.dataset.directory === 'true' || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    void openFile(entries[Number(button.dataset.index)].path, tab, 'external').catch(error => notice(error.message));
+  });
+  list.addEventListener('contextmenu', event => {
+    const button = event.target.closest('.cd-entry:enabled');
+    if (!tab || !button || button.dataset.directory === 'true') return;
+    event.preventDefault();
+    void fileMenu(entries[Number(button.dataset.index)].path, event.clientX, event.clientY).catch(error => notice(error.message));
   });
 
   list.addEventListener('keydown', event => {

@@ -18,7 +18,7 @@ const { isSamuelRuntime } = require('../../lib/runtime-mode.cjs');
 const { userPrefix, initPrefix, installPath } = require('../../lib/user-prefix.cjs');
 const { installPaths } = require('../../lib/installation.cjs');
 const { userRcStatus, installUserRc } = require('../../lib/bshrc.cjs');
-const { userRcTarget, legacyShellRc, readUserRc, changeUserRc } = require('../../lib/user-rc.cjs');
+const { legacyShellRc } = require('../../lib/user-rc.cjs');
 const { readShellFile } = require('../../lib/shell-file.cjs');
 const { aliasNames, updateAlias } = require('../../lib/bshrc-format.cjs');
 const paths = require('../../lib/paths.cjs');
@@ -26,7 +26,6 @@ const tabAnchor = require('../../lib/tab-anchor.cjs');
 const { openWindow } = require('../../lib/tab-sessions.cjs');
 const folderMenu = require('./folder-menu.cjs');
 const { createName } = require('../../lib/names.cjs');
-const { listPrefixes, setPrefix, prefixRows } = require('../../lib/prefixes.cjs');
 const environmentMode = require('./environment.cjs');
 const { terminalSettings, saveTerminalSettings, editStartup, changeLoginShell, terminalShell } = require('../../lib/terminal-settings.cjs');
 const { elevated, firstRoot } = require('./exodus.cjs');
@@ -201,7 +200,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       const scopes = ancestors(path.resolve(target));
       const tracked = locations.flatMap(({ directory }) => [directory, ...['etc/profile', ruleFile, ...variants].map(name => path.join(directory, name)),
         ...scopes.flatMap(scope => variants.map(name => settingsFile(directory, scope, name)))]);
-      tracked.push(legacyShellRc(), userRc(), userRcTarget());
+      tracked.push(legacyShellRc(), userRc());
       tracked.push(...[values.stylesheet, values.bg || qdeWallpaper].filter(Boolean));
       return (await Promise.all(tracked.map(async filename => { try { const stat = await fs.stat(filename); return `${filename}:${stat.mtimeMs}:${stat.size}:${stat.mode}`; } catch { return filename; } }))).join('|');
     }
@@ -354,18 +353,11 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       YHWH_EXTERNAL_TAB_ANCHOR: external ? focus.anchor.filename : '',
       PATH: [...new Set([...searchPath, path.join(definitions, 'bin')])].join(path.delimiter),
     };
-    const [saved, prefixes] = await Promise.all([
-      environmentMode.readConfig().catch(() => ({})),
-      process.platform === 'win32' ? null : prefixRows({
-        ...env, PREFIX_FILE: env.PREFIX_FILE && path.resolve(cwd, env.PREFIX_FILE),
-      }).catch(() => null),
-    ]);
-    if ((prefixes && prefixes.source !== null) || saved.PATH) {
-      env = await environmentMode.project(env, prefixes?.rows || [], saved.PATH);
-    }
-    for (const [name, value] of Object.entries(saved)) if (value === null) env[name] = undefined;
-    if (saved.PATH) env.__yhwh_environment_path = env.PATH;
     env.PREFIX ||= path.join(env.HOME || os.homedir(), '.global');
+    if (process.platform !== 'win32' && env.YHWH_NO_SHELL_RC !== '1' && !/bash/.test(path.basename(terminalShell(env)))) {
+      const replayed = await environmentMode.replay({ cwd, env }).catch(() => env);
+      env = { ...Object.fromEntries(Object.keys(env).map(name => [name, undefined])), ...replayed };
+    }
     return { cwd, directory, config, env };
   }
 
@@ -398,9 +390,9 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
             __yhwh_bshrc_loaded=1
             . ~/.bshrc
           fi
-          . "$4"
         fi
         eval "$("$3" "$2")"
+        if [[ \${YHWH_NO_SHELL_RC:-} != 1 ]]; then . "$4"; fi
         eval "$1" 3>&-
         ${reportDirectory}
       `, 'yhwh-commands', source, path.join(paths.root, 'src/tools/prefix-shell.cjs'), process.env.YHWH_NODE || 'node', paths.etc('shell', 'home-rc')];
@@ -515,61 +507,33 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     }
     if (request?.default === true) await fs.mkdir(fallback, { recursive: true });
     if (!(await fs.stat(candidate).catch(() => null))?.isDirectory()) throw new Error('Choose an existing directory.');
-    const setting = `export PREFIX=${quote(candidate)} # YHWH installation prefix`;
-    await changeUserRc(source => {
-      const lines = source.split('\n').filter(line => !/^export PREFIX=.* # YHWH installation prefix\r?$/.test(line));
-      if (lines.at(-1) === '') lines.pop();
-      return [...lines, setting, ''].join('\n');
-    });
-    configCache.clear();
+    const context = await environmentState(focus);
+    const data = await environmentMode.load(context);
+    await saveEnvironment(focus, { name: 'PREFIX', expected: data.versions.rc, value: candidate }, context);
     focus.repairedPrefix = candidate;
-    if (focus.terminalId) {
-      const shell = path.parse(terminalShell(focus.environment)).name.toLowerCase();
-      const source = shell === 'fish' ? `set -gx PREFIX ${quoteFish(candidate)}`
-        : ['powershell', 'pwsh'].includes(shell) ? `$env:PREFIX = '${candidate.replaceAll("'", "''")}'`
-          : `export PREFIX=${quote(candidate)}`;
-      sendTerminal({ type: 'run', id: focus.terminalId, source });
-    }
     return candidate;
   }
 
-  async function prefixEnvironment(focus) {
-    if (!focus) throw new Error('Closed tab.');
-    const [cwd, ...runtime] = await shellState(focus);
-    const { environment: configEnvironment } = await configFor(focus.cwd);
-    const environment = { ...configEnvironment };
-    for (const [key, name] of [['PREFIX', '__yhwh_prefix='], ['PREFIX_FILE', '__yhwh_prefix_file=']]) {
-      const record = runtime.find(value => value.startsWith(name));
-      if (record === undefined) continue;
-      const value = record.slice(name.length);
-      if (value) environment[key] = path.resolve(cwd, value);
-      else delete environment[key];
-    }
-    return environment;
-  }
-
-  async function applyEnvironmentChange({ name, setting }, focus, context) {
-    if (!focus.terminalId) return;
-    const file = path.parse(terminalShell({ ...process.env, ...context.env })).name.toLowerCase();
-    let changes;
-    if (name === 'PREFIXES') {
-      const saved = await environmentMode.readConfig();
-      const result = await environmentMode.project(context.env, setting, saved.PATH);
-      changes = Object.fromEntries(Object.entries(result).filter(([key, value]) => value !== context.env[key]));
-      if (/bash/.test(file)) {
-        // Root's helpers keep the prefix profile's refresh state in sync.
-        const fallback = Object.entries(changes).map(([key, value]) => environmentMode.command(key, value ?? null, file)).join('; ');
-        if (fallback) {
-          const pathUpdate = saved.PATH ? '; ' + environmentMode.command('PATH', result.PATH, file) : '';
-          sendTerminal({ type: 'run', id: focus.terminalId, source: `if declare -F refresh_prefixes >/dev/null; then refresh_prefixes${pathUpdate}; else ${fallback}; fi` });
-        }
-        return;
+  async function saveEnvironment(focus, request, context) {
+    const saved = await environmentMode.save(request, context, source => expandEnteredPath(focus, source));
+    configCache.clear();
+    const updates = await Promise.allSettled([...focuses.values()].filter(tab => tab.terminalId).map(async tab => {
+      const state = tab === focus ? context : await environmentState(tab);
+      const shellName = path.parse(terminalShell({ ...process.env, ...state.env })).name.toLowerCase();
+      let source;
+      if (/bash/.test(shellName)) source = `. ${quote(path.join(os.homedir(), '.rc'))}`;
+      else {
+        const next = await environmentMode.replay(state);
+        source = [...new Set([...Object.keys(state.env), ...Object.keys(next)])]
+          .filter(name => /^[a-zA-Z_][a-zA-Z0-9_]*$/.test(name) && !['PWD', 'OLDPWD', 'SHLVL', '_', 'SHELLOPTS', 'BASHOPTS'].includes(name)
+            && state.env[name] !== next[name])
+          .map(name => shellName === 'fish' ? next[name] === undefined ? `set -eg ${name}` : `set -gx ${name} ${quoteFish(next[name])}`
+            : next[name] === undefined ? `unset ${name}` : `export ${name}=${quote(next[name])}`).join('; ');
       }
-    } else if (name === 'PATH') {
-      changes = { PATH: environmentMode.listValue(setting.rows) };
-    } else changes = { [name]: setting };
-    const source = Object.entries(changes).map(([key, value]) => environmentMode.command(key, value ?? null, file)).join('; ');
-    if (source) sendTerminal({ type: 'run', id: focus.terminalId, source });
+      if (source) sendTerminal({ type: 'run', id: tab.terminalId, source });
+    }));
+    const failed = updates.find(update => update.status === 'rejected');
+    return { ...saved, warning: failed ? `Saved to startup. An open shell could not update: ${failed.reason.message}` : '' };
   }
 
   async function shellPrefix(focus, action) {
@@ -627,7 +591,8 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     }
     const ensure = directory => fs.mkdir(directory, { recursive: true }).then(() => directory);
     if (action === 'commands') {
-      const rcSources = await Promise.all([readUserRc().catch(() => null), readShellFile(legacyShellRc()).catch(() => null)]);
+      const rcSources = await Promise.all([readShellFile(path.join(os.homedir(), '.rc')).catch(() => null),
+        readShellFile(legacyShellRc()).catch(() => null)]);
       const storedAliases = rcSources.flatMap(text => aliasNames(text || ''));
       const names = new Set([...storedAliases, ...['alias', 'function', 'builtin'].flatMap(shellNames)]);
       const folders = pathValue === '' && !live ? [] : [...new Set(pathValue.split(path.delimiter))];
@@ -648,7 +613,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       await fs.writeFile(path.join(parent, path.basename(profileFile)), source, { mode: 0o600, flag: 'wx' }).catch(error => { if (error.code !== 'EEXIST') throw error; });
       return profileFile;
     }
-    if (action === 'home-rc') return ensureUserRc();
+    if (action === 'home-rc') return installUserRc({ prefix: user });
     throw new Error('Unknown shell action.');
   }
 
@@ -660,6 +625,9 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     if (process.platform !== 'win32') await initPrefix(userPrefix()).catch(reportPrefixError);
     if (desktop || three) {
       if (process.platform !== 'win32') await ensureUserRc().catch(reportPrefixError);
+      if (process.platform !== 'win32' && process.env.YHWH_NO_SHELL_RC !== '1') {
+        await environmentMode.initialize({ cwd: os.homedir(), env: process.env }).catch(reportPrefixError);
+      }
       await readDefinitionPrefix().then(prefix => process.platform === 'win32' || prefix !== userPrefix() ? initPrefix(prefix) : undefined)
         .catch(reportPrefixError);
     }
@@ -773,35 +741,26 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     handle('prefix:list', async id => {
       const focus = focuses.get(id);
       if (!focus) throw new Error('Closed tab.');
-      return listPrefixes(await prefixEnvironment(focus));
+      const data = await environmentMode.load(await environmentState(focus));
+      return data.rows.PREFIXES.filter(row => row.enabled).map(row => row.directory);
     });
     handle('prefix:set', async (id, directory, enabled) => {
       const focus = focuses.get(id);
       if (!focus) throw new Error('Closed tab.');
-      const prefixes = await setPrefix(directory, enabled, await prefixEnvironment(focus));
-      for (const terminalId of terminals.keys()) sendTerminal({ type: 'anchor', id: terminalId });
-      return prefixes;
+      const context = await environmentState(focus);
+      const data = await environmentMode.load(context);
+      const target = path.resolve(directory);
+      const rows = data.rows.PREFIXES.map(row => row.directory === target ? { ...row, enabled } : row);
+      if (enabled && !rows.some(row => row.directory === target)) rows.push({ directory: target, enabled });
+      const saved = await saveEnvironment(focus, { name: 'PREFIXES', expected: data.versions.rc, rows }, context);
+      return saved.rows.PREFIXES.filter(row => row.enabled).map(row => row.directory);
     });
     handle('environment:get', async id => {
-      const focus = focuses.get(id);
-      const [context, prefixes] = await Promise.all([environmentState(focus), prefixEnvironment(focus)]);
-      return environmentMode.load(context, prefixes);
+      return environmentMode.load(await environmentState(focuses.get(id)));
     });
     handle('environment:save', async (id, request) => {
       const focus = focuses.get(id);
-      const [context, prefixes] = await Promise.all([environmentState(focus), prefixEnvironment(focus)]);
-      const changed = await environmentMode.save(request, context, prefixes, source => expandEnteredPath(focus, source));
-      configCache.clear();
-      const updates = await Promise.allSettled([...focuses.values()].map(async tab => {
-        if (!tab.terminalId) return;
-        await applyEnvironmentChange(changed, tab, tab === focus ? context : await environmentState(tab));
-      }));
-      const failed = updates.find(update => update.status === 'rejected');
-      const refreshedPrefixes = await prefixEnvironment(focus);
-      return {
-        ...await environmentMode.load(context, refreshedPrefixes),
-        warning: failed ? `Saved to startup. An open shell could not update: ${failed.reason.message}` : '',
-      };
+      return saveEnvironment(focus, request, await environmentState(focus));
     });
     handle('focus:close', closeFocus);
     handle('terminal:open', async (id, terminalId, glass) => {
@@ -842,7 +801,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       if (action === 'set-definitions-prefix' && focus) return saveDefinitionPrefix(request);
       if ((action === 'write-rc-alias' || action === 'write-alias') && focus) {
         if (process.platform === 'win32') throw new Error('Bash aliases require a Unix host.');
-        return changeUserRc(text => updateAlias(text, request?.name, request?.source));
+        return environmentMode.editSource(await environmentState(focus), text => updateAlias(text, request?.name, request?.source));
       }
       return shellPrefix(focus, action);
     });
@@ -935,7 +894,10 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       // The target supplies relative links and language detection; the tab keeps the path the user opened.
       const target = await fs.realpath(await sourcePath(logical));
       const config = await configFor(target);
-      const file = await files.read(target, config.values, config.languageRules, { previewMedia: options?.previewMedia === true });
+      const file = await files.read(target, config.values, config.languageRules, {
+        previewMedia: options?.previewMedia === true,
+        binaryAction: options?.binaryAction,
+      });
       if (file.kind === 'image' || file.kind === 'video') file.url = await mediaURL(target, file.mime);
       return { ...file, path: logical, name: path.basename(logical), linkPath: target === logical ? undefined : target, config };
     });

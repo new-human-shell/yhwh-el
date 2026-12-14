@@ -2,7 +2,7 @@
 Type=Application
 Version=1.0
 Name=YHWH
-Comment=Toward a pro-human AI apocalypse.
+Comment=It is what it is.
 Exec=@EXEC@
 TryExec=@NODE@
 Icon=@ICON@

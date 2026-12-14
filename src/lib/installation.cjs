@@ -2,9 +2,9 @@ const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { promisify } = require('node:util');
-const { userRc, userRcTarget, legacyShellRc, readUserRc, rcParts } = require('./user-rc.cjs');
+const { legacyShellRc } = require('./user-rc.cjs');
 const { readShellFile } = require('./shell-file.cjs');
 const { readTerminalPrefix } = require('./terminal-settings.cjs');
 
@@ -21,12 +21,8 @@ async function installPrefix(env = process.env) {
   if (process.platform !== 'win32' && env.YHWH_NO_SHELL_RC !== '1' && !env.YHWH_RESOLVING_PREFIX) {
     const configured = await readTerminalPrefix({ env, home }).catch(() => null);
     if (configured) return configured;
-    for (const [file, source, read] of [
-      [userRc(home), '~/.rc', () => readUserRc(home).then(contents => rcParts(contents || '').shell)],
-      [legacyShellRc(home), '~/.bshrc', () => readShellFile(legacyShellRc(home))],
-    ]) try {
-      if (!await read()) continue;
-      const filename = source === '~/.rc' && !await fs.stat(file).catch(() => null) ? userRcTarget(home) : file;
+    for (const [filename, source] of [[path.join(home, '.rc'), '~/.rc'], [legacyShellRc(home), '~/.bshrc']]) try {
+      if (!await readShellFile(filename)) continue;
       const { BASH_ENV, ...clean } = env;
       // Sourcing can produce unrelated output or try to read from the terminal.
       const result = exec(env.YHWH_BASH || 'bash', ['--noprofile', '--norc', '-c',
@@ -44,33 +40,54 @@ async function installPrefix(env = process.env) {
 async function installPaths(env) {
   const { prefix, source } = await installPrefix(env);
   const log = path.join(prefix, 'var/log/yhwh');
-  const dirs = Object.fromEntries(Object.entries({ bin: 'bin', lib: 'lib', etc: 'etc', man: 'usr/share/man' })
+  const dirs = Object.fromEntries(Object.entries({ bin: 'bin', lib: 'lib', etc: 'etc', man: 'share/man' })
     .map(([name, relative]) => [name, path.join(prefix, relative)]));
   const logExists = await fs.stat(log).then(entry => entry.isFile(), () => false);
   return { prefix, source, log, dirs, logExists };
 }
 
-// Redirect GUI process diagnostics while keeping command output and PTY traffic
-// on their original streams.
-async function launchGUI(executable, args, { env = process.env } = {}) {
-  const { execute } = require('./cli.cjs');
-  const { log } = await installPaths(env);
-  let file;
+async function openLog(filename) {
+  await fs.mkdir(path.dirname(filename), { recursive: true, mode: 0o700 });
+  const file = await fs.open(filename, constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NONBLOCK, 0o600);
   try {
-    await fs.mkdir(path.dirname(log), { recursive: true, mode: 0o700 });
-    file = await fs.open(log, constants.O_APPEND | constants.O_CREAT | constants.O_WRONLY | constants.O_NONBLOCK, 0o600);
     if (!(await file.stat()).isFile()) throw new Error('The app log must be a regular file.');
+    return file;
   } catch (error) {
-    await file?.close();
-    process.stderr.write(`yhwh: ${log}: ${error.message}\n`);
-    return execute(executable, args, { env });
+    await file.close();
+    throw error;
+  }
+}
+
+// The detached desktop gets its own session and never inherits terminal streams.
+async function launchGUI(program, args, { env = process.env, detached = false } = {}) {
+  let { log } = await installPaths(env);
+  let file = await openLog(log).catch(() => null);
+  if (!file) {
+    const state = env.XDG_STATE_HOME || path.join(env.HOME || os.homedir(), '.local/state');
+    log = path.join(state, 'yhwh', 'desktop.log');
+    file = await openLog(log).catch(error => {
+      process.stderr.write(`yhwh: ${log}: ${error.message}\n`);
+      return null;
+    });
   }
   try {
-    const status = await execute(executable, args, { env, stdio: ['inherit', file.fd, file.fd] });
-    if (status && ![130, 143].includes(status)) process.stderr.write(`yhwh: application exited with status ${status}. See ${log}\n`);
+    const output = file?.fd ?? 'ignore';
+    const executable = typeof program === 'function' ? program({ stderr: output }) : program;
+    if (detached) {
+      const child = spawn(executable, args, { env, detached: true, windowsHide: true, stdio: ['ignore', output, output] });
+      await new Promise((resolve, reject) => {
+        child.once('spawn', resolve);
+        child.once('error', reject);
+      });
+      child.unref();
+      return 0;
+    }
+    const { execute } = require('./cli.cjs');
+    const status = await execute(executable, args, { env, stdio: ['inherit', output, output] });
+    if (status && ![130, 143].includes(status)) process.stderr.write(`yhwh: application exited with status ${status}.${file ? ` See ${log}` : ''}\n`);
     return status;
   } finally {
-    await file.close();
+    await file?.close();
   }
 }
 

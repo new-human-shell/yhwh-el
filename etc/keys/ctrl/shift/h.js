@@ -1,3 +1,2 @@
-// command: toggle-hidden
-// when: files
-export default api => api.run('toggle-hidden');
+// command: files-collapse
+export default api => api.run('files-collapse');

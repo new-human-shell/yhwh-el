@@ -9,13 +9,15 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 COMMANDS = ("yhwh-el", "cvnt", "nhs", "review", "thwh")
+MANUALS = ("man1/yhwh-el.1", "man5/rc.5", "man7/prefix.7", "man7/prefixes.7")
 PAYLOAD = ("bin", "etc", "include", "lib", "mnt", "share", "src", "var/declarative", "var/tmp/yhwh/default/ui")
 
 
 def targets(prefix):
     for command in COMMANDS:
         yield prefix / "bin" / command, f"../lib/yhwh-el/bin/{command}"
-    yield prefix / "share/man/man1/yhwh-el.1", "../../../lib/yhwh-el/share/man/man1/yhwh-el.1"
+    for manual in MANUALS:
+        yield prefix / "share/man" / manual, f"../../../lib/yhwh-el/share/man/{manual}"
 
 
 def check_link(link, destination):

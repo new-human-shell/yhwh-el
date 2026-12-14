@@ -2,7 +2,7 @@ const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-module.exports = function electronExecutable() {
+module.exports = function electronExecutable({ stderr = 'inherit' } = {}) {
   if (process.env.YHWH_ELECTRON) return process.env.YHWH_ELECTRON;
   if (process.platform === "linux" && fs.existsSync("/etc/NIXOS")) {
     // npm's generic Linux binary cannot find NixOS shared libraries. Use the
@@ -12,7 +12,7 @@ module.exports = function electronExecutable() {
       ["<nixpkgs>", "-A", "electron", "--no-out-link"],
       {
         encoding: "utf8",
-        stdio: ["ignore", "pipe", "inherit"],
+        stdio: ["ignore", "pipe", stderr],
         timeout: 180000,
       },
     );

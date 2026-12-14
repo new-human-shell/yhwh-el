@@ -219,14 +219,25 @@ async function main() {
     await publish({ active: 'vlc', tabKeys: [6, 7].map(serial => ({ serial, combo: 'ctrl/shift/left' })) });
     await waitForJSON(layoutFile, layout => layout.tabKeySerial === 7);
     await files.waitFor({ state: 'hidden' });
-    for (const [index, combo] of ['alt/shift/right', 'ctrl/f', 'ctrl/shift/e'].entries()) {
-      const serial = 8 + index;
+    async function forwardKey(serial, combo) {
       await publish({ active: 'vlc', tabKeys: [{ serial, combo }] });
       await waitForJSON(layoutFile, layout => layout.tabKeySerial === serial);
-      await files.waitFor({ state: index === 2 ? 'hidden' : 'visible' });
-      assert.equal(await workspaceLayout.getAttribute('data-expanded'), index === 1 ? 'files' : '');
       assert.equal(await tab('vlc').getAttribute('aria-selected'), 'true');
     }
+    await forwardKey(8, 'alt/shift/right');
+    assert.equal(await files.isHidden(), true);
+    await forwardKey(9, 'ctrl/f');
+    await files.waitFor();
+    assert.equal(await workspaceLayout.getAttribute('data-expanded'), '');
+    const width = (await files.boundingBox()).width;
+    await forwardKey(10, 'alt/shift/right');
+    assert.equal((await files.boundingBox()).width, width + 24);
+    await forwardKey(11, 'alt/shift/left');
+    assert.equal((await files.boundingBox()).width, width);
+    await forwardKey(12, 'ctrl/shift/e');
+    assert.equal(await workspaceLayout.getAttribute('data-expanded'), 'files');
+    await forwardKey(13, 'ctrl/shift/e');
+    await files.waitFor({ state: 'hidden' });
     console.log(`✓ ${qde ? 'QDE shared' : 'Binnamon workspace and native'} tabs, drag, and layout shortcuts`);
   } finally {
     if (app) await app.close();

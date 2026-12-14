@@ -1,2 +1,2 @@
-// command: files-expand
-export default api => api.run('files-expand');
+// command: files-grow
+export default api => api.run('files-grow');

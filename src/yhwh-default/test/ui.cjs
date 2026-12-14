@@ -660,17 +660,17 @@ CONFIG
     await nestedRow.locator('[data-expand-folder]').click();
     await nestedRow.locator('.file-name').click();
     const childRow = page.locator('#file-list [data-path$="/nested/child.txt"]');
-    await childRow.dblclick();
+    await childRow.click();
     await page.waitForFunction(() => window.YHWH.active().file?.name === 'child.txt');
     assert.equal(await page.evaluate(() => window.YHWH.active().cwd), directory);
     assert.equal(await page.locator('#document-path').getAttribute('title'), '…/nested');
     const notesRow = page.locator('#file-list [data-path]').filter({ hasText: 'notes.md' });
     await run('expand-files');
-    await notesRow.dblclick();
+    await notesRow.click();
     await page.waitForFunction(() => window.YHWH.active().file?.name === 'notes.md');
     assert.equal(await notesRow.getAttribute('aria-selected'), 'true');
     assert.equal(await page.locator('#document').isVisible(), true);
-    console.log('✓ click to select, chevron to expand, double-click to open, and switch views');
+    console.log('✓ folder selection and expansion, single-click text opening, and file views');
 
     await page.keyboard.press('Control+n');
     await page.waitForFunction(() => window.YHWH.active().file?.name === 'Nameless' && !!window.YHWH.active().editor);
@@ -1039,7 +1039,7 @@ CONFIG
     await page.locator('#dialog').waitFor({ state: 'hidden' });
     assert.equal(await page.locator('#merch-shortcut').isVisible(), false);
     const { rcParts, userRc } = require('../../lib/user-rc.cjs');
-    const { scoped } = rcParts(await fs.readFile(userRc(env.HOME), 'utf8'));
+    const { scoped } = rcParts(await fs.readFile(userRc(env.HOME, config), 'utf8'));
     assert.match(scoped, /font_size='18'/);
     assert.match(scoped, /show_merch='false'/);
     assert.equal(await page.locator('html').evaluate(el => getComputedStyle(el).fontSize), '18px');

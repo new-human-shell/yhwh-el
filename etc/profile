@@ -1,5 +1,5 @@
 # YHWH prefixes can provide ordinary startup configuration and files.
-# Personal workspace settings go in ~/.rc, linked to ~/.global/etc/rc.
+# Personal workspace settings go in ~/.config/yhwh/settings.rc.
 # export yhwh_keys_directory=etc/keys
 # export yhwh_bashrc_file=etc/bashrc
 # yhwh_bashrc_file="$HOME/src/exec/etc/bashrc"

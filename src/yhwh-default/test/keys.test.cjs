@@ -165,8 +165,14 @@ test('default prefix installation preserves user files and every shipped module 
 });
 
 test('numbered tabs, Vim directions and terminal input share one default keymap', async () => {
-  const { bindingFor } = require('../../lib/workspace-keys.cjs');
+  const { bindingFor, directions } = require('../../lib/workspace-keys.cjs');
   const config = { keys: { bindings: await keys.scan(keys.defaults) }, values: {} };
+  const paneActions = [
+    ['files-collapse', 'files-shrink'],
+    ['terminal-collapse', 'terminal-shrink'],
+    ['terminal-expand', 'terminal-grow'],
+    ['files-expand', 'files-grow'],
+  ];
   for (const context of ['', 'files', 'editor', 'terminal', 'document']) {
     for (const modifier of ['ctrl', 'alt']) for (let number = 1; number <= 9; number++) {
       assert.equal(bindingFor(config, `${modifier}/${number}`, context).command, `tab-${number}`);
@@ -177,12 +183,20 @@ test('numbered tabs, Vim directions and terminal input share one default keymap'
       }
     }
     assert.equal(bindingFor(config, 'ctrl/d', context), undefined);
-    for (const modifier of ['ctrl', 'alt']) {
-      assert.equal(bindingFor(config, `${modifier}/shift/up`, context).command, 'terminal-expand');
-      assert.equal(bindingFor(config, `${modifier}/shift/down`, context).command, 'terminal-collapse');
-      assert.equal(bindingFor(config, `${modifier}/shift/right`, context).command, 'files-expand');
-      assert.equal(bindingFor(config, `${modifier}/shift/left`, context).command, 'files-collapse');
-    }
+    directions.forEach((direction, index) => {
+      const letter = 'HJKL'[index];
+      const arrow = 'Arrow' + direction[0].toUpperCase() + direction.slice(1);
+      for (const [modifier, action] of [['ctrl', paneActions[index][0]], ['alt', paneActions[index][1]]]) {
+        const options = { markdown: true };
+        const event = { [modifier + 'Key']: true, shiftKey: true };
+        const byArrow = bindingFor(config, names.fromEvent({ ...event, key: arrow, code: arrow }), context, options);
+        const byLetter = bindingFor(config, names.fromEvent({ ...event, key: letter, code: 'Key' + letter }), context, options);
+        assert.equal(byArrow.command, action);
+        assert.equal(byLetter.command, action);
+        assert.equal(byArrow.spec, byLetter.spec);
+        assert.equal(Boolean(byArrow.spec.incremental), modifier === 'alt');
+      }
+    });
   }
   assert.equal(bindingFor(config, 'ctrl/j', 'files').command, 'move-down');
   assert.equal(bindingFor(config, 'ctrl/j', 'terminal'), undefined);
@@ -195,6 +209,31 @@ test('numbered tabs, Vim directions and terminal input share one default keymap'
   assert.equal(bindingFor(config, 'shift/slash', 'terminal'), undefined);
   assert.equal(bindingFor(config, 'ctrl/slash', 'terminal').command, 'slash-commands');
   assert.equal(bindingFor(config, 'ctrl/shift/slash', 'terminal').command, 'shortcut-guide');
+});
+
+test('copies of old pane shortcuts inherit current defaults while custom bindings still work', async t => {
+  const home = await fixture(t), directory = path.join(home, 'etc/keys');
+  const { bindingFor } = require('../../lib/workspace-keys.cjs');
+  const config = { home, userDirectory: home, prefixes: [home], values: {} };
+  const old = [
+    ['alt/shift/up', 'terminal-expand', '', 'terminal-grow'],
+    ['alt/shift/down', 'terminal-collapse', '', 'terminal-shrink'],
+    ['alt/shift/left', 'files-collapse', '', 'files-shrink'],
+    ['alt/shift/right', 'files-expand', '', 'files-grow'],
+    ['ctrl/shift/h', 'toggle-hidden', 'files', 'files-collapse'],
+    ['ctrl/shift/k', 'markdown-link', 'editor', 'terminal-expand'],
+  ];
+  for (const [combo, command, context] of old) {
+    await write(path.join(directory, combo + '.js'), keys.commandSource(command, context));
+  }
+  config.keys = await keys.load(config);
+  for (const [combo, command, context, replacement] of old) {
+    assert.equal(bindingFor(config, combo, context, { markdown: true }).command, replacement);
+    assert.equal(await fs.readFile(path.join(directory, combo + '.js'), 'utf8'), keys.commandSource(command, context));
+  }
+  await write(path.join(directory, 'ctrl/shift/h.js'), keys.commandSource('focus-files'));
+  config.keys = await keys.load(config);
+  assert.equal(bindingFor(config, 'ctrl/shift/h', 'files').command, 'focus-files');
 });
 
 test('a video-scoped override preserves the inherited workspace shortcut outside the player', () => {

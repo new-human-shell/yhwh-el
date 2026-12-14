@@ -69,7 +69,7 @@ async function rc(directory, text) { await fs.mkdir(directory, { recursive: true
     assert.deepEqual(config.warnings, []);
     assert.equal(config.values.title, "Abe's directory");
     assert.equal(config.values.show_hidden, 'true');
-    assert.equal(await fs.realpath(config.userRc), path.join(base, '.global/etc/rc'));
+    assert.equal(await fs.realpath(config.userRc), path.join(user, 'settings.rc'));
     assert.equal(await fs.readFile(path.join(user, 'rc'), 'utf8'), `${base}\n    show_hidden=true\n`);
   }
   finally { for (const [key, value] of Object.entries(previous)) {
@@ -170,14 +170,16 @@ async function rc(directory, text) { await fs.mkdir(directory, { recursive: true
   assert.deepEqual((await fs.readdir(base)).sort(), ['binary', 'boop']);
  });
 
-test('Ordinary open uses the contents while an explicit preview keeps media viewers available', async t => {
+test('Text opens in the editor even with a viewer available, and binary opens honor the requested action', async t => {
   const base = await fixture(t), fixtures = require('../../test/viewer-fixtures.cjs')();
+  const previewBinary = { binaryAction: 'preview' };
   for (const name of ['preview.svg', 'preview.csv', 'preview.tsv']) {
     const filename = path.join(base, name); await fs.writeFile(filename, fixtures[name]);
     const file = await files.read(filename);
     assert.equal(file.kind, 'text', name);
     assert.equal(file.viewer, null, name);
     assert.equal(file.content, Buffer.from(fixtures[name]).toString('utf8'), name);
+    assert.equal((await files.read(filename, {}, '', previewBinary)).kind, 'text', name);
   }
   for (const name of ['preview.xlsx', 'preview.wav', 'preview.webm']) {
     const filename = path.join(base, name); await fs.writeFile(filename, fixtures[name]);
@@ -190,11 +192,14 @@ test('Ordinary open uses the contents while an explicit preview keeps media view
     assert.equal(preview.kind, kind, name);
     assert.equal(preview.bytes, undefined, name);
   }
+  assert.equal((await files.read(path.join(base, 'preview.webm'), {}, '', previewBinary)).kind, 'video');
   const filename = path.join(base, 'document'); await fs.writeFile(filename, fixtures['preview.pdf']);
   assert.equal((await files.read(filename)).kind, 'binary');
   const file = await files.read(filename, { pdf_open: 'preview' });
   assert.equal(file.mime, 'application/pdf'); assert.equal(file.kind, 'pdf');
   assert.deepEqual(Buffer.from(file.bytes), fixtures['preview.pdf']);
+  assert.equal((await files.read(filename, { pdf_open: 'external' }, '', previewBinary)).kind, 'pdf');
+  assert.equal((await files.read(filename, { pdf_open: 'preview' }, '', { binaryAction: 'external' })).kind, 'binary');
 });
 test('Names and MIME guide highlighting while text detection validates the entire file', async t => {
   const base = await fixture(t);

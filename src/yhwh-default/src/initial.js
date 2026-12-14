@@ -343,14 +343,14 @@ export function installInitial(app, options) {
     modal('Shell & installation', `<dl><dt>PREFIX · ${escape(installation.source)}</dt><dd>${escape(displayPath(installation.prefix))}</dd>
       ${Object.entries(installation.dirs).map(([name, directory]) => `<dt>${name === 'man' ? 'Man pages' : name}</dt><dd>${escape(displayPath(directory))}</dd>`).join('')}
       <dt>App log</dt><dd>${escape(displayPath(installation.log))}</dd></dl>
-      <p>Set <code>PREFIX</code> in Terminal settings for new launches. <code>make install</code> copies files here. <code>make develop</code> links to the checkout.</p>
-      <p>${installed ? 'YHWH shell setup is installed.' : 'Set up ~/.rc as a link to ~/.global/etc/rc.'}</p>
+      <p>Set <code>PREFIX</code> in Environment. <code>make install</code> copies files there. <code>make develop</code> links to the checkout.</p>
+      <p>${installed ? 'YHWH shell setup is installed.' : 'Set up ~/.rc as a link to $PREFIX/etc/.rc.'}</p>
       <div class="initial-tools">${button(installed ? 'Refresh shell setup' : 'Install shell setup', 'setup', true)}${buttons([
         [exists ? 'Edit ~/.rc' : 'Create and edit ~/.rc', 'edit'],
         ['Connect shell startup', 'connect'], ['Keyboard bindings', 'keys'],
         ...(installation.logExists ? [['Open app log', 'log']] : []),
         ...(installed ? [['Load in this shell', 'load']] : []),
-      ])}</div><p>Source <code>. "$HOME/.rc"</code> in Bash or Zsh to load your setup. Connect shell startup adds this line for you.</p>`, { back: showPrefix });
+      ])}</div><p>Source <code>. "$HOME/.rc"</code> in Bash to load your setup. Connect shell startup adds this line for you.</p>`, { back: showPrefix });
     bind({ setup: async () => { await prefix('bshrc-install'); await showBshrc(); },
       edit: () => openPrefix('home-rc', false), keys: () => launchFull(() => app.run('hotkeys')),
       log: () => openPrefix('install-log', false),

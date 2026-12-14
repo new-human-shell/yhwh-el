@@ -42,7 +42,7 @@ import dictionaryHelp from '../../../etc/dictionary.md';
 import lambScreenplay from '../../../mnt/sinai/boot/kernel/Documentation/advanced/religion/for/beginners/dudetheyreontome/On the Lamb.md';
 import '../../lib/nsh.css';
 import { mountViewer } from './viewers.js';
-import { imageName, mediaViewer } from '../../lib/file-type.cjs';
+import { imageName, mediaViewer } from '../../lib/file-mime.cjs';
 import { registerWheelZoom } from './wheel-zoom.js';
 import { installFileDrag } from './file-drag.js';
 import { installTabDrag, tabDestination } from './tab-drag.js';
@@ -172,9 +172,8 @@ const cdMode = createCdMode($('#cd-mode'), {
     await navigate(directory, tab);
     if (tab === active() && tab.mode === 'cd') cdMode.focus();
   },
-  async openFile(path, tab) {
-    await openFile(path, tab, { keepDirectory: true, edit: true });
-  },
+  openFile: openNavigatorFile,
+  fileMenu: (path, x, y) => fileMenu(path, { point: { x, y } }),
   async travel(step, tab) {
     await stepDirectoryHistory(step, tab);
     if (tab === active() && tab.mode === 'cd') cdMode.focus();
@@ -187,7 +186,7 @@ const cdMode = createCdMode($('#cd-mode'), {
   },
   notice, size: value => humanSize(value),
 });
-const envMode = createEnvMode($('#env-mode'), { call });
+const envMode = createEnvMode($('#env-mode'), { call, home: () => boot.home });
 const manualMode = createManualMode({ container: $('#man-mode'), call });
 let shownModeTab, shownMode;
 async function openSeparateMode(mode, query) {
@@ -968,7 +967,7 @@ function restoreFocus(tab) {
     if (tab.mode === 'cd') return cdMode.focus();
     if (tab.mode === 'db') return tab.dbWorkspace?.focus();
     if (tab.mode === 'man') return $('#man-mode input[type="search"]')?.focus();
-    if (tab.mode === 'env') return $('#env-mode input[type="search"]')?.focus();
+    if (tab.mode === 'env') return envMode.focus();
     if (tab.mode === 'ed') return focusCurrent(tab);
   }
   const first = panePath(tab)[0]?.name;
@@ -1758,31 +1757,36 @@ async function pdfAction(file) {
 async function openFile(filename, tab = active(), options = {}) {
   if (options.external) { await call('file:external', filename); return true; }
   const openingMode = tab.mode;
-  let current = beginFileOpen(tab);
+  const opening = beginFileOpen(tab);
+  let current = () => opening() && (!options.isCurrent || options.isCurrent());
   let revision = tab.focusRevision;
-  const previewMedia = options.previewMedia || (options.reload && Boolean(tab.viewer));
+  const previewMedia = Boolean(options.previewMedia || (options.reload && tab.viewer));
+  const previewBinary = options.binaryAction === 'preview';
   if (options.reload && (!await mayReplace(tab) || !current())) return false;
-  const file = await call('file:read', filename, { previewMedia: Boolean(options.preview || previewMedia) });
+  const file = await call('file:read', filename, { previewMedia, binaryAction: options.binaryAction });
   if (!current()) return false;
-  if (options.preview && (tab !== active() || tab.fileCursor !== filename ||
-      !['preview', 'shell'].includes(workspaceClearMode(tab)) || !['text', 'image'].includes(file.kind))) return false;
   if (file.kind === 'binary') {
+    if (previewBinary) return false;
     if (previewMedia) throw new Error(`No preview available for ${file.name}.`);
     await call('file:external', file.path);
     return true;
   }
   if (previewMedia && file.kind === 'text' && !options.reload) return false;
-  const promoting = !options.preview && tab.filePresentation === 'preview' && file.kind === 'text';
-  if (tab.file?.path === file.path && tab.file.kind === file.kind && !options.reload && !options.newTab && !promoting) {
-    if (options.preview) return true;
+  if (previewBinary && file.kind !== 'text' && options.previewAfter > performance.now()) {
+    await new Promise(resolve => setTimeout(resolve, options.previewAfter - performance.now()));
+    if (!current()) return false;
+  }
+  const keepFileFocus = previewBinary && file.kind !== 'text' && splitMode(tab);
+  if (tab.file?.path === file.path && tab.file.kind === file.kind && !options.reload && !options.newTab
+      && (file.kind !== 'text' || tab.editor)) {
     if (tab === active()) desktopAction('home');
     tab.focusView = 'document'; tab.expanded = '';
     if (!splitMode(tab) && tab.mode === openingMode) await setMode('ed', tab);
     if (tab.file.viewer === 'video') tab.showTerminal = false;
-    if (tab === active()) { update(); if (revision === tab.focusRevision) focusCurrent(tab); }
+    if (tab === active()) { update(); if (!keepFileFocus && revision === tab.focusRevision) focusCurrent(tab); }
     emit('open', tab.file); return true;
   }
-  const action = file.kind === 'pdf' && !previewMedia ? await pdfAction(file) : 'preview';
+  const action = file.kind === 'pdf' && !previewMedia && !previewBinary ? await pdfAction(file) : 'preview';
   if (!current() || action === 'cancel') return false;
   if (action === 'external') { await call('file:external', file.path); return true; }
   const filenameParent = parent(file.path);
@@ -1797,7 +1801,7 @@ async function openFile(filename, tab = active(), options = {}) {
   if (!current()) return false;
   const previous = options.reload && tab.file?.path === file.path ? tab.file : null;
   clearDocument(tab); tab.focusView = 'document';
-  tab.filePresentation = options.preview || file.kind === 'image' ? 'preview' : 'app';
+  tab.filePresentation = file.kind === 'image' || (previewBinary && file.kind !== 'text') ? 'preview' : 'app';
   file.detectedLanguage = file.language;
   file.languageSelection = previous?.languageSelection || 'auto';
   file.languageReasons = previous?.languageReasons || new Map();
@@ -1811,14 +1815,7 @@ async function openFile(filename, tab = active(), options = {}) {
   tab.document.dataset.language = file.language;
   tab.document.dataset.mode = file.mode;
   tab.document.innerHTML = ui("template-3");
-  if (options.preview && file.kind === 'text') {
-    file.mode = 'reading';
-    const preview = document.createElement('pre');
-    preview.className = 'reading-view workspace-file-preview';
-    preview.tabIndex = -1;
-    preview.textContent = file.content.slice(0, 128 * 1024);
-    tab.document.replaceChildren(preview);
-  } else if (file.kind === 'text') {
+  if (file.kind === 'text') {
     if (boot.interface !== 'mobile') file.resolveImage = (source, filename) => call('markdown:image', tab.id, filename, source);
     applyDocumentStyle(tab.document, file.language === 'markdown' ? file.content : '');
     const editor = await createEditor(tab.document.querySelector('.editor-host'), file, (content, transaction) => {
@@ -1863,12 +1860,12 @@ async function openFile(filename, tab = active(), options = {}) {
   }
   tab.expanded = '';
   tab.document.dataset.language = file.language; tab.document.dataset.mode = file.mode;
-  if (readDictionary && !options.preview) changeMarkdownMode(tab, 'reading');
+  if (readDictionary) changeMarkdownMode(tab, 'reading');
   if (!splitMode(tab) && tab.mode === openingMode) await setMode('ed', tab);
   if (tab.id === activeId) {
     desktopAction('home');
     update();
-    if (!options.preview && (revision === tab.focusRevision || tab.document.contains(document.activeElement) || document.activeElement === document.body)) {
+    if (!keepFileFocus && (revision === tab.focusRevision || tab.document.contains(document.activeElement) || document.activeElement === document.body)) {
       if (options.edit && tab.editor) tab.editor.focus();
       else focusCurrent(tab);
     }
@@ -2334,7 +2331,7 @@ function settings(category = 'appearance', recent) {
     <section data-section="appearance"><h3>Appearance</h3>${row('Interface size', 'Text throughout the app, in pixels.', slider('ui_font_size',14,24))}${row('Editor size', 'Give your words some room.', slider('font_size',12,36))}${boot.nativeTerminal ? '' : row('Terminal size', 'Shell text, in pixels.', slider('terminal_font_size',12,28))}${boot.capabilities?.terminal === false ? '' : fields('terminal')}${window.YHWH?.three ? row('Impossible surfaces', 'Brief melting type and elastic windows. Paused while typing; respects reduced motion.', `<input type="checkbox" role="switch" name="spatial_effects" ${values.spatial_effects !== 'false' && !['0','false'].includes(values.motion) ? 'checked' : ''}>`) : ''}</section>
     <section data-section="profiles" hidden></section>
     ${mobile ? '' : `<section data-section="questions" hidden><h3>${questionsTitle}</h3><div data-yhwh-questions></div></section>`}
-    <section data-section="files" hidden><h3>Files & editor</h3>${fields('files')}<p class="muted">Other attachments open with your system’s preferred app.</p><p class="muted">Markdown opens in Live Preview. Use Ctrl+E for Source, Ctrl+R for Reading, or choose a view from the toolbar. The language picker controls automatic syntax highlighting.</p><p class="muted">${mobile ? 'Tap a folder to unfold it, then tap it again to enter.' : 'Click to select. Double-click or press Enter to open. Use the chevron to unfold a folder.'} Use cd to navigate in icons, list, or details view.</p></section>
+    <section data-section="files" hidden><h3>Files & editor</h3>${fields('files')}<p class="muted">Click a text file to edit it. Click a PDF, binary image, or video to preview it. Double-click a binary file to open it in your system’s preferred app.</p><p class="muted">Markdown opens in Live Preview. Use Ctrl+E for Source, Ctrl+R for Reading, or choose a view from the toolbar. The language picker controls automatic syntax highlighting.</p><p class="muted">${mobile ? 'Tap a folder to unfold it, then tap it again to enter.' : 'Double-click a folder to enter it, or use its chevron to unfold it.'} Use cd to navigate in icons, list, or details view.</p></section>
     <section data-section="presence" hidden><h3>Presence</h3>${modeSetting}${fields('presence')}<p><button type="button" data-command="narrative">Continue the walk →</button></p><details class="divine-aside"><summary>Land registry</summary>${word('landRegistry')}</details></section>
     <section data-section="hotkeys" class="hotkeys" hidden></section>
     <section data-section="keys" hidden><h3>Pane sizing</h3><p class="muted">Enter a combination such as Alt+Shift+L, or use <code>off</code> to disable it. Hotkeys saves bindings across folders. These settings can also be scoped to a directory.</p>
@@ -2349,7 +2346,7 @@ function settings(category = 'appearance', recent) {
       <h4>Unix basics</h4><div data-unix-basics></div></section>
     <section data-section="yhwh" hidden><h3>YHWH</h3>${fields('yhwh')}</section>
     <section data-section="advanced" hidden><h3>Advanced</h3><p class="muted">Ordinary shell configuration. Bring your own tools.</p>${row('Background', 'Image path', `<input name="bg" value="${escape(values.bg || '')}">`)}${row('Stylesheet', 'CSS path', `<input name="stylesheet" value="${escape(values.stylesheet || '')}">`)}${row('Plugins', 'Directory paths as a JSON array', `<input name="plugins" value="${escape(values.plugins || '[]')}">`)}${boot.interface === 'mobile' ? '' :
-      row('Your email address', 'Recipient for drafts addressed to yourself.', `<input type="email" name="mail_self" value="${escape(values.mail_self || '')}">`)}<p><button type="button" data-edit-config>Edit rc file</button><button type="button" data-reload-config>Reload</button></p><small>${escape(tab.config.userRc || '~/.rc')}</small>${tab.config.warnings.map(w => `<p class="warning">${escape(w)}</p>`).join('')}</section>
+      row('Your email address', 'Recipient for drafts addressed to yourself.', `<input type="email" name="mail_self" value="${escape(values.mail_self || '')}">`)}<p><button type="button" data-edit-config>Edit settings file</button><button type="button" data-reload-config>Reload</button></p><small>${escape(tab.config.userRc || '~/.config/yhwh/settings.rc')}</small>${tab.config.warnings.map(w => `<p class="warning">${escape(w)}</p>`).join('')}</section>
     <footer><label>Apply to <select name="_scope"><option value="/">Everywhere</option><option value="${escape(tab.cwd)}">This directory and children</option></select></label><button class="primary" type="submit">Save settings</button></footer></div></form>`);
   const backgrounds = Object.entries(genesisBackgrounds).map(([value, label]) =>
     `<option value="${value}" ${values.genesis_background === value ? 'selected' : ''}>${label}</option>`).join('');
@@ -2372,7 +2369,9 @@ function settings(category = 'appearance', recent) {
   if (shellInstall) shellInstall.onclick = () => { dialog.close(); run('manage-bshrc'); };
   if (boot.interface === 'mobile') {
     dialog.querySelector('[name="terminal_font_size"]').closest('label').hidden = true;
-    dialog.querySelector('[name="pdf_open"]').closest('label').querySelector('small').textContent = boot.platform === 'android'
+    const pdfSetting = dialog.querySelector('[name="pdf_open"]').closest('label');
+    pdfSetting.querySelector('strong').textContent = 'Open PDFs';
+    pdfSetting.querySelector('small').textContent = boot.platform === 'android'
       ? 'Preview here, or open in a system app. Choose once for all PDFs or ask each time.'
       : 'Preview here, or export/share through your device. Choose once for all PDFs or ask each time.';
     dialog.querySelector('[data-section="files"] p.muted').textContent = boot.platform === 'android'
@@ -4318,14 +4317,22 @@ function selectAllFiles() {
   if (list.contains(document.activeElement)) list.focus({ preventScroll: true });
   renderFileSelection(tab);
 }
+function openNavigatorFile(filename, tab, binaryAction, fromSelection = false) {
+  const { cwd, mode } = tab;
+  const mobile = boot.interface === 'mobile';
+  // A preview can move the file row or put a save prompt over it.
+  const needsClickWindow = mode === 'cd' || paneLayout(tab).filesExpanded || tab.dirty;
+  const previewAfter = needsClickWindow ? performance.now() + 500 : 0;
+  return openFile(filename, tab, {
+    keepDirectory: true, edit: mode === 'ed' || mode === 'cd', previewAfter,
+    binaryAction: mobile ? undefined : binaryAction,
+    isCurrent: () => tab === active() && tab.cwd === cwd && tab.mode === mode
+      && (!fromSelection || tab.fileCursor === filename),
+  });
+}
 function openFileRow(row, tab = active()) {
   return row.dataset.directory === 'true' ? navigateFiles(row.dataset.path, tab)
-    : openFile(row.dataset.path, tab, { keepDirectory: true, edit: tab.mode === 'ed' });
-}
-function previewFileRow(row, tab) {
-  if (boot.interface === 'mobile' || row.dataset.directory === 'true' ||
-      !['preview', 'shell'].includes(workspaceClearMode(tab))) return;
-  openFile(row.dataset.path, tab, { keepDirectory: true, preview: true }).catch(() => {});
+    : openNavigatorFile(row.dataset.path, tab, 'external');
 }
 async function openFileSelection(rows, tab) {
   if (tab.openingSelection || !rows.length) return;
@@ -4360,12 +4367,12 @@ $('#file-list').onclick = event => {
   const toggle = event.ctrlKey || event.metaKey || tab.fileSelectionMode;
   selectFileRow(tab, row, { toggle, range: event.shiftKey });
   $('#file-list').focus({ preventScroll: true });
-  if (!toggle && !event.shiftKey && !event.altKey && directory !== 'true' && tab.mode === 'ed') {
-    openFileRow(row, tab).catch(error => notice(error.message));
+  if (toggle || event.shiftKey || event.altKey) return;
+  if (boot.interface !== 'mobile' && directory !== 'true') {
+    if (event.detail <= 1) openNavigatorFile(path, tab, 'preview', true).catch(error => notice(error.message));
     return;
   }
-  if (!toggle && !event.shiftKey && !event.altKey && event.pointerType !== 'touch') previewFileRow(row, tab);
-  if (toggle || event.shiftKey || event.altKey || boot.interface !== 'mobile' && event.pointerType !== 'touch') return;
+  if (boot.interface !== 'mobile' && event.pointerType !== 'touch') return;
   if (directory === 'true' && previous !== path) {
     tab.clickedDirectory = path;
     toggleFolder(row, true).catch(error => notice(error.message));
@@ -4374,7 +4381,7 @@ $('#file-list').onclick = event => {
 $('#file-list').ondblclick = event => {
   if (boot.interface === 'mobile' || event.target.closest('button') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
   const row = event.target.closest('[data-path]');
-  if (row && (active().mode !== 'ed' || row.dataset.directory === 'true')) openFileRow(row).catch(error => notice(error.message));
+  if (row) openFileRow(row).catch(error => notice(error.message));
 };
 $('#file-list').onauxclick = event => {
   if (event.button !== 1) return;
@@ -4390,8 +4397,12 @@ $('#file-list').oncontextmenu = async event => {
   if (row && !tab.selected.has(row.dataset.path)) selectFileRow(tab, row);
   if (fileRail) {
     const items = fileRail.items();
-    if (row?.dataset.directory === 'false' && tab.selected.size === 1 && await mediaPreviewAvailable(row.dataset.path)) {
-      items.push(['Preview in YHWH', () => openFile(row.dataset.path, tab, { keepDirectory: true, previewMedia: true })]);
+    if (row?.dataset.directory === 'false' && tab.selected.size === 1) {
+      const path = row.dataset.path;
+      if (await mediaPreviewAvailable(path)) {
+        items.push(['Preview in YHWH', () => openFile(path, tab, { keepDirectory: true, previewMedia: true })]);
+      }
+      items.push([ui('open-in-desktop-application'), () => call('file:external', path)]);
     }
     if (tab === active()) showDirectoryMenu('File transfers', items, point);
     return;
@@ -4481,7 +4492,6 @@ function handleFilesKey(event, target) {
   if (selection) {
     selectFileRow(tab, selection, { range: event.shiftKey });
     selection.scrollIntoView({ block: 'nearest' });
-    if (!event.shiftKey) previewFileRow(selection, tab);
   }
   if (action) Promise.resolve().then(action).catch(error => notice(error.message));
   return true;

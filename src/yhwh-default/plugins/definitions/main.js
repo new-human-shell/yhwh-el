@@ -24,7 +24,7 @@ export default function installDefinitions(app) {
   </form>
   <form data-prefix hidden>
     <label class="field"><span>Installation directory</span><input name="directory" autocomplete="off" spellcheck="false" required></label>
-    <p class="muted">Sets your PREFIX in ~/.rc and chooses where new definitions go.</p>
+    <p class="muted">Choose where new definitions go.</p>
     <p role="alert"></p>
     <div class="dialog-actions"><button type="button" data-cancel>Cancel</button><button type="submit" class="primary">Save prefix</button></div>
   </form>`;
@@ -196,7 +196,7 @@ export default function installDefinitions(app) {
     try {
       const directory = await setPrefix(origin, prefixInput.value);
       dialog.close();
-      app.notice(`Saved PREFIX=${displayPrefix(directory)} in ~/.rc.`);
+      app.notice(`Definitions will be saved under ${displayPrefix(directory)}.`);
     } catch (failure) { prefixError.textContent = report(failure); }
     finally { pending = prefixSubmit.disabled = prefixInput.disabled = cancel.disabled = false; }
   };

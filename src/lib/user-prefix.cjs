@@ -47,8 +47,10 @@ async function installPath({ env = process.env, prefix = userPrefix(env) } = {})
   const shell = path.basename(env.SHELL || accountShell() || env.YHWH_SHELL || 'bash').replace(/^-/, '');
   const bin = path.join(prefix, 'bin');
   const rc = await installUserRc({ home, prefix, env });
-  let files, line = 'if [ "${__yhwh_home_rc_loaded-}" != 1 ] && [ -r "$HOME/.rc" ]; then __yhwh_home_rc_loaded=1; . "$HOME/.rc"; fi';
+  let files;
+  let line = `case ":\${PATH-}:" in *:${quote(bin)}:*) ;; *) export PATH="\${PATH:+$PATH:}"${quote(bin)} ;; esac`;
   if (shell === 'bash') {
+    line = 'if [ "${__yhwh_home_rc_loaded-}" != 1 ] && [ -r "$HOME/.rc" ]; then __yhwh_home_rc_loaded=1; . "$HOME/.rc"; fi';
     let login = '.profile';
     for (const name of ['.bash_profile', '.bash_login']) {
       if (await fs.lstat(path.join(home, name)).then(() => true, () => false)) { login = name; break; }

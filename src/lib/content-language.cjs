@@ -1,4 +1,5 @@
 const { normalizeLanguage } = require('./editor-language.mjs');
+const { languageForInterpreter } = require('./language-metadata.cjs');
 
 const sampleSize = 8192;
 const decoder = new TextDecoder();
@@ -30,7 +31,7 @@ function byShebang(source) {
   if (pythonInterpreters.test(executable)) return 'python';
   if (shellInterpreters.test(executable)) return 'shell';
   if (/^(?:node(?:js)?|bun|deno)$/.test(executable)) return 'javascript';
-  return normalizeLanguage(executable);
+  return normalizeLanguage(executable) || languageForInterpreter(executable);
 }
 
 // Each independent clue contributes once. Weak clues need corroboration, and
@@ -89,6 +90,7 @@ const clues = {
 
 function byContents(source) {
   if (!source) return;
+  if (/^(?:[ \t]*(?:#[^\r\n]*)?\r?\n)*[ \t]*\[Desktop Entry\][ \t]*(?:\r?\n|$)/.test(source)) return 'desktop entry';
   if (/^\s*(?:<!doctype\s+html\b|<html[\s>])/i.test(source)) return 'html';
   if (/^\s*<\?xml[\s?]/i.test(source)) return 'xml';
   if (/^\s*[\[{]/.test(source)) {

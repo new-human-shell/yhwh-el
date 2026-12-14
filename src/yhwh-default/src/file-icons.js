@@ -5,7 +5,7 @@ import {
   FileTerminal, FileArchive, FileBox, NotebookText, Presentation,
   BookOpen, PencilLine, RefreshCw, createElement,
 } from 'lucide';
-import { fileIconType } from '../../lib/file-type.cjs';
+import { fileIconType } from '../../lib/file-mime.cjs';
 
 const icons = {
   parent: CornerLeftUp, expand: ChevronRight,

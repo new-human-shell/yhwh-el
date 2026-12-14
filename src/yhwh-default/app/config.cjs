@@ -4,10 +4,9 @@ const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { isImported } = require('../../lib/universes.cjs');
 const { userPrefix } = require('../../lib/user-prefix.cjs');
-const { userRc, userRcTarget, legacyShellRc, readUserRc, ensureUserRc, changeUserRc, rcParts, scopedBlock } = require('../../lib/user-rc.cjs');
+const { userDirectory, userRc, legacyShellRc, readUserRc, ensureUserRc, changeUserRc, rcParts, scopedBlock } = require('../../lib/user-rc.cjs');
 
 const defaults = require('../../../etc/default/defaults.json');
-const userDirectory = () => process.env.YHWH_CONFIG_HOME || path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), '.config'), 'yhwh');
 const within = (target, scope) => { const relative = path.relative(scope, target); return !relative || (!relative.startsWith(`..${path.sep}`) && relative !== '..' && !path.isAbsolute(relative)); };
 
 function ancestors(target) {
@@ -157,7 +156,10 @@ async function resolveConfig(target, options = {}) {
     return parseEnvironment(output.slice(0, boundary));
   }
   const home = options.home || os.homedir();
-  const canonical = options.home || !options.user ? [{ directory: null, base: home }] : [];
+  const personal = options.user || userDirectory(home);
+  const legacySettings = Boolean(options.home || !options.user);
+  const canonical = [{ directory: null, base: personal }];
+  const filenameForHome = userRc(home, personal);
   const homeRc = legacyShellRc(home);
   if (process.platform !== 'win32' && environment.YHWH_NO_SHELL_RC !== '1') try {
     if (await readableRc(homeRc)) {
@@ -168,17 +170,16 @@ async function resolveConfig(target, options = {}) {
       }
     }
   } catch (error) { warnings.push(`${homeRc}: ${error.message}`); }
-  const locations = await configLocations(target, options);
-  let origin, homeConfig, filenameForHome;
-  if (canonical.length) try {
-    const source = await readUserRc(home);
+  const locations = await configLocations(target, { ...options, user: personal });
+  let origin, homeConfig;
+  try {
+    const source = await readUserRc(home, personal, { legacy: legacySettings });
     if (source !== null) {
-      filenameForHome = await readableRc(userRc(home)) ? userRc(home) : userRcTarget(home);
       homeConfig = rcParts(source);
       const marker = source.split(/\r?\n/, 1)[0].match(/^# yhwh-origin: (.+)$/)?.[1];
       if (marker && path.isAbsolute(marker)) origin = marker;
     }
-  } catch (error) { warnings.push(`${userRc(home)}: ${error.message}`); }
+  } catch (error) { warnings.push(`${filenameForHome}: ${error.message}`); }
   if (origin && await fs.stat(origin).then(stat => stat.isDirectory(), () => false)) canonical[0].base = origin;
   for (const { directory, base } of [...locations, ...canonical]) {
     for (const name of directory ? ['etc/profile', 'rc'] : ['rc']) {
@@ -196,8 +197,22 @@ async function resolveConfig(target, options = {}) {
         const duplicate = directory && origin === path.resolve(directory);
         const shared = await scopedSettings(duplicate ? null : filename, directory, name, target, base, environment, files, warnings,
           directory ? undefined : homeConfig.scoped);
-        if (!directory && process.platform !== 'win32' && environment.YHWH_NO_SHELL_RC !== '1' && homeConfig.shell.trim()) {
-          shared.unshift({ scope: path.parse(target).root, source: filename, lines: homeConfig.shell.split(/\r?\n/) });
+        let scopeEnvironment = environment;
+        if (!directory && process.platform !== 'win32' && homeConfig.shell.trim()) {
+          const prelude = await readableRc(filename) ? `. ${quote(filename)}` : homeConfig.shell;
+          scopeEnvironment = await evaluate(`set -ae\n${prelude}`, {
+            cwd: base, env: { ...environment, YHWH_CONFIG_ONLY: '1' },
+          });
+          scopeEnvironment.PATH = environment.PATH;
+          environment = { ...environment };
+          for (const [key, value] of Object.entries(scopeEnvironment)) {
+            if (!key.startsWith('yhwh_') || value === environment[key]) continue;
+            const setting = key.slice(5);
+            if (options.variant !== 'three' && ['spatial_effects', 'spatial_strength', 'motion'].includes(setting)) continue;
+            values[setting] = value;
+            origins[setting] = base;
+            environment[key] = value;
+          }
         }
         const matching = directory && options.variant === 'three'
           ? [...shared.filter(entry => !entry.source),
@@ -206,19 +221,21 @@ async function resolveConfig(target, options = {}) {
           : shared;
         if (!matching.length) continue;
         const next = await evaluate(`set -ae\n${matching.flatMap(entry => entry.source ? `. ${quote(entry.source)}` : entry.lines).join('\n')}`, {
-          cwd: base, env: directory ? environment : { ...environment, YHWH_CONFIG_ONLY: '1' },
+          cwd: base, env: directory ? scopeEnvironment : { ...scopeEnvironment, YHWH_CONFIG_ONLY: '1' },
         });
         const assigned = new Set(matching.flatMap(entry => entry.lines).map(line => line.match(/^\s*(?:export\s+)?([a-zA-Z_][a-zA-Z0-9_]*)=/)?.[1]).filter(Boolean));
         // Keep shell variables available for later files. Only changed variables
         // become settings, so the host's PATH, HOME, etc. remain ordinary env vars.
+        if (!directory) environment = { ...environment };
         for (const [key, value] of Object.entries(next).sort(([a], [b]) => Number(a.startsWith('yhwh_')) - Number(b.startsWith('yhwh_')))) {
           const setting = key.replace(/^yhwh_/, '');
           if (!directory && options.variant !== 'three' && ['spatial_effects', 'spatial_strength', 'motion'].includes(setting)) continue;
-          if ((value !== environment[key] || assigned.has(key)) && !key.startsWith('__yhwh_') && !['PWD', 'OLDPWD', 'SHLVL', '_', 'YHWH_EXPAND', 'SHELLOPTS'].includes(key)) {
+          if ((value !== scopeEnvironment[key] || assigned.has(key)) && !key.startsWith('__yhwh_') && !['PWD', 'OLDPWD', 'SHLVL', '_', 'YHWH_EXPAND', 'SHELLOPTS'].includes(key)) {
             values[setting] = value; origins[setting] = base;
+            if (!directory) environment[key] = value;
           }
         }
-        environment = next;
+        if (directory) environment = next;
       } catch (error) { warnings.push(`${filename}: ${error.message}`); }
     }
   }
@@ -226,13 +243,15 @@ async function resolveConfig(target, options = {}) {
     if (key.startsWith('yhwh_')) { values[key.slice(5)] = value; origins[key.slice(5)] = process.cwd(); }
   }
   for (const key of ['bg', 'stylesheet']) {
-    if (values[key] && !/^(?:https?:|data:|file:)/.test(values[key])) values[key] = path.resolve(origins[key] || userDirectory(), values[key]);
+    if (values[key] && !/^(?:https?:|data:|file:)/.test(values[key])) values[key] = path.resolve(origins[key] || personal, values[key]);
   }
   const prefixes = [];
   for (const { directory } of locations) if (await fs.stat(directory).then(stat => stat.isDirectory(), () => false)) prefixes.push(directory);
-  const result = { values, origins, files, warnings, prefixes, userDirectory: options.user || userDirectory(), userRc: userRc(home) };
+  const result = { values, origins, files, warnings, prefixes, userDirectory: personal, userRc: filenameForHome };
   // Process environments stay on the owning side of IPC, never in renderer config.
   Object.defineProperty(result, 'environment', { value: environment });
+  Object.defineProperty(result, 'home', { value: home });
+  Object.defineProperty(result, 'legacySettings', { value: legacySettings });
   Object.defineProperty(result, 'shellKeys', {
     value: keyArray?.map(([, value]) => value) ?? (launchEnvironment.YHWH_NO_SHELL_RC === '1' ? undefined : []),
   });

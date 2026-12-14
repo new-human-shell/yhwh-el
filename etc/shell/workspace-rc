@@ -65,9 +65,9 @@ __yhwh_workspace_scoped() {
     builtin printf '%s' "${statements[@]}"
 }
 
-# Canonical rc files wrap directory settings in a harmless shell here-document.
-# Older files can still contain just the directory sections.
-__yhwh_workspace_home_scopes() {
+# App settings can wrap directory settings in a shell here-document.
+# Older files can also contain just the directory sections.
+__yhwh_workspace_settings_part() {
     local line text format= block= origin=
     while IFS= read -r line || [[ -n $line ]]; do
         line=${line%$'\r'}
@@ -82,14 +82,18 @@ __yhwh_workspace_home_scopes() {
             else
                 format=shell
             fi
+            if [[ $2 == format ]]; then
+                builtin printf '%s\n' "$format"
+                return
+            fi
         fi
-        if [[ $format == legacy ]]; then
+        if [[ $format == legacy && $2 == scoped ]]; then
             builtin printf '%s\n' "$line"
         elif [[ $line == ": <<'YHWH_SCOPED_SETTINGS'" ]]; then
             block=1
         elif [[ $line == YHWH_SCOPED_SETTINGS ]]; then
             block=
-        elif [[ -n $block ]]; then
+        elif [[ -n $block && $2 == scoped ]]; then
             builtin printf '%s\n' "$line"
         fi
     done < "$1"
@@ -178,21 +182,31 @@ for __yhwh_workspace_i in "${!__yhwh_workspace_prefixes[@]}"; do
 done
 builtin cd -- "$__yhwh_workspace_pwd" || :
 
-__yhwh_workspace_rc=$HOME/.rc
-if [[ -n ${HOME:-} ]] && __yhwh_workspace_is_rc "$__yhwh_workspace_rc"; then
-    if [[ ${YHWH_NO_SHELL_RC:-} != 1 ]] && builtin cd -- "$HOME"; then
-        __yhwh_workspace_settings before
-        . "$__yhwh_workspace_shell/home-rc"
-        __yhwh_workspace_settings after
-    fi
+__yhwh_workspace_config=${YHWH_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/yhwh}
+__yhwh_workspace_rc=$__yhwh_workspace_config/settings.rc
+__yhwh_workspace_base=$__yhwh_workspace_config
+__yhwh_workspace_legacy=
+if [[ ! -e $__yhwh_workspace_rc && ! -L $__yhwh_workspace_rc && -n ${HOME:-} ]]; then
+    # Until Settings has migrated an existing setup, its scoped values are
+    # still readable. Real shell startup is applied separately below.
+    __yhwh_workspace_legacy=1
+    __yhwh_workspace_rc=$HOME/.rc
     __yhwh_workspace_base=$HOME
+    if [[ ! -e $__yhwh_workspace_rc && ! -L $__yhwh_workspace_rc ]]; then
+        __yhwh_workspace_rc=$HOME/.global/etc/rc
+    fi
+fi
+if __yhwh_workspace_is_rc "$__yhwh_workspace_rc"; then
     IFS= read -r __yhwh_workspace_origin < "$__yhwh_workspace_rc" || :
     if [[ $__yhwh_workspace_origin == '# yhwh-origin: '/* && -d ${__yhwh_workspace_origin#'# yhwh-origin: '} ]]; then
         __yhwh_workspace_base=${__yhwh_workspace_origin#'# yhwh-origin: '}
     fi
     if builtin cd -- "$__yhwh_workspace_base"; then
         __yhwh_workspace_settings before
-        . <(__yhwh_workspace_scoped <(__yhwh_workspace_home_scopes "$__yhwh_workspace_rc") "$__yhwh_workspace_physical")
+        if [[ -z $__yhwh_workspace_legacy && $(__yhwh_workspace_settings_part "$__yhwh_workspace_rc" format) == shell ]]; then
+            . "$__yhwh_workspace_rc"
+        fi
+        . <(__yhwh_workspace_scoped <(__yhwh_workspace_settings_part "$__yhwh_workspace_rc" scoped) "$__yhwh_workspace_physical")
         __yhwh_workspace_settings after
         builtin cd -- "$__yhwh_workspace_pwd" || :
     fi
@@ -204,11 +218,18 @@ if [[ -n ${YHWH_RC:-} ]]; then
     if __yhwh_workspace_is_rc "$__yhwh_workspace_rc"; then . "$__yhwh_workspace_rc"; fi
 fi
 
+if [[ ${YHWH_NO_SHELL_RC:-} != 1 && ${YHWH_CONFIG_ONLY:-} != 1 && -n ${HOME:-} ]]; then
+    if builtin cd -- "$HOME"; then
+        . "$__yhwh_workspace_shell/home-rc"
+        builtin cd -- "$__yhwh_workspace_pwd" || :
+    fi
+fi
+
 unset __yhwh_workspace_shell __yhwh_workspace_pwd __yhwh_workspace_physical __yhwh_workspace_prefixes \
     __yhwh_workspace_bases __yhwh_workspace_scope \
     __yhwh_workspace_directory __yhwh_workspace_remaining __yhwh_workspace_scope_dir __yhwh_workspace_guest \
     __yhwh_workspace_part __yhwh_workspace_seen __yhwh_workspace_previous_rc __yhwh_workspace_i \
     __yhwh_workspace_prefix __yhwh_workspace_item __yhwh_workspace_rc __yhwh_workspace_completion \
     __yhwh_workspace_suffix __yhwh_workspace_base __yhwh_workspace_origin __yhwh_workspace_settings_names \
-    __yhwh_workspace_settings_before
-unset -f __yhwh_workspace_is_rc __yhwh_workspace_settings __yhwh_workspace_scoped __yhwh_workspace_home_scopes
+    __yhwh_workspace_settings_before __yhwh_workspace_config __yhwh_workspace_legacy
+unset -f __yhwh_workspace_is_rc __yhwh_workspace_settings __yhwh_workspace_scoped __yhwh_workspace_settings_part

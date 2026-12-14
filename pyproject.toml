@@ -29,3 +29,5 @@ yhwh_el = ["bin/*", "etc/**/*", "include/**/*", "lib/**/*", "mnt/**/*", "mnt/**/
 
 [tool.setuptools.data-files]
 "share/man/man1" = ["share/man/man1/yhwh-el.1"]
+"share/man/man5" = ["share/man/man5/rc.5"]
+"share/man/man7" = ["share/man/man7/prefix.7", "share/man/man7/prefixes.7"]

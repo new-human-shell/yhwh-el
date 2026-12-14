@@ -172,7 +172,7 @@ async function launch() {
   window = new BrowserWindow({
     ...geometry,
     ...((customFrame || qde) && { frame: false }),
-    title: ui("yhwh"), icon, autoHideMenuBar: true,
+    title: ui("window-title"), icon, autoHideMenuBar: true,
     webPreferences: { preload: paths.output('default/ui/preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true },
   });
   if (customFrame) {

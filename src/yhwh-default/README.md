@@ -22,13 +22,14 @@ The reload returns to the active file on disk or its directory.
 | Operation | Default shortcuts |
 | --- | --- |
 | Cycle Files through hidden, left pane, and maximized | Ctrl+Shift+E or Ctrl+F |
-| Step Files wider or narrower | Ctrl+Shift or Alt+Shift with Right / Left |
-| Step terminal taller or shorter | Ctrl+Shift or Alt+Shift with Up / Down |
+| Show or maximize Files / restore or hide Files | Ctrl+Shift with Right or L / Left or H |
+| Show or maximize terminal / restore or hide terminal | Ctrl+Shift with Up or K / Down or J |
+| Move a visible divider left, down, up, right | Alt+Shift with Left/Down/Up/Right or H/J/K/L |
 | Show/hide terminal | Ctrl+B, Ctrl+backtick, Ctrl+Shift+backtick, Ctrl+Alt+Shift+T |
 | Show/hide maximized terminal | Ctrl+Shift+B |
 | Expand focus area / restore previous pane layout | Ctrl+Shift+F |
 | Show/hide files and terminal together | Ctrl+Shift+D |
-| Move within a pane / move focus / move a divider | Ctrl+H/J/K/L / Alt+H/J/K/L / Alt+Shift+H/J/K/L |
+| Move within a pane / move focus | Ctrl+H/J/K/L / Alt+H/J/K/L |
 | Focus editor / files / terminal | Ctrl+Alt+1 / Ctrl+Alt+2 / Ctrl+Alt+3 |
 | Switch to tab by number | Ctrl+1–9 or Alt+1–9 |
 | New / close app tab | Ctrl+T / Ctrl+W |
@@ -44,13 +45,13 @@ The reload returns to the active file on disk or its directory.
 | Commands | Ctrl+P, Ctrl+Shift+P |
 | Settings / help | Ctrl+, / F1 |
 
-Ctrl+Shift+T reopens a closed app tab. Ctrl+Shift+PageUp/PageDown move it. Drag a tab over either half of a neighbor to insert it before or after that neighbor. The highlight marks the exact gap, and holding the pointer near an edge scrolls a crowded strip. Press Escape or release outside the strip to cancel. Middle-click closes a tab. Closing the final tab returns to the welcome screen after checking unsaved edits. Escape restores an expanded pane when no drag is active. A focused terminal receives modified arrows and Ctrl+H/J/K/L as terminal input.
+Ctrl+Shift+T reopens a closed app tab. Ctrl+Shift+PageUp/PageDown move it. Drag a tab over either half of a neighbor to insert it before or after that neighbor. The highlight marks the exact gap, and holding the pointer near an edge scrolls a crowded strip. Press Escape or release outside the strip to cancel. Middle-click closes a tab. Closing the final tab returns to the welcome screen after checking unsaved edits. Escape restores an expanded pane when no drag is active. A focused terminal receives Ctrl and Alt arrows without Shift and Ctrl+H/J/K/L as terminal input.
 
-Open **alias** in the title bar to search bindings by command, key combination, or pane. **/lib** next to the tabs also searches by key combination. Open **etc → alias** or press **F12** to add, disable, or restore shortcuts. Edits use `# yhwh-key` directives in `~/.rc`, which links to `~/.global/etc/rc`. Unix tools can also manage bindings through prefix files and `yhwh keys list`. [Keyboard system and prefix configuration](../../doc/keys.md)
+Open **alias** in the title bar to search bindings by command, key combination, or pane. **/lib** next to the tabs also searches by key combination. Open **etc → alias** or press **F12** to add, disable, or restore shortcuts. Edits use `# yhwh-key` directives in the user configuration directory's `settings.rc`. Unix tools can also manage bindings through prefix files and `yhwh keys list`. [Keyboard system and prefix configuration](../../doc/keys.md)
 
 Run **logos** from the command palette to list shell aliases, functions, and executables in `$PREFIX/bin` (default `~/.global/bin`). Choose a command to fill the prompt, then press **Run**. The footer’s **~/.global** shortcut opens the shared directory in Files.
 
-Click **ed** to read and edit files with a single click in the **ls** pane. Double-click folders in the pane to enter them, or use their chevrons to unfold them. Click **cd** to navigate in a full-window browser with single-click folders. Ctrl+1, Ctrl+2, and Ctrl+3 select Icons, List, and Details. Use `..` to open the parent directory, or `一` and `十` to retrace the current tab’s visits. Paths use `~` for home. The `＠` button returns to the tab’s working bookmark, initially its opening directory. **Copy Full Path** and **Copy Relative Path** are in the context menu. Files also supports arrow keys, type-to-select, Ctrl/Shift selection, Ctrl+A, copy/cut/paste, new directories, F2 rename, desktop Trash, and Ctrl+Shift+H to show hidden files. Drag the divider to resize the pane.
+Click **ed** to show the editor alongside the file list. Double-click folders in the **ls** pane to enter them, or use their chevrons to unfold them. Click **cd** to navigate in a full-window browser with single-click folders. Ctrl+1, Ctrl+2, and Ctrl+3 select Icons, List, and Details. Use `..` to open the parent directory, or `一` and `十` to retrace the current tab’s visits. Paths use `~` for home. The `＠` button returns to the tab’s working bookmark, initially its opening directory. **Copy Full Path** and **Copy Relative Path** are in the context menu. Files also supports arrow keys, type-to-select, Ctrl/Shift selection, Ctrl+A, copy/cut/paste, new directories, F2 rename, and desktop Trash. The **-a** button shows or hides hidden files. Drag the divider to resize the pane.
 
 Press Ctrl+L in Files to enter a path such as `$PWD/include` or `"$(pwd)/My Notes"`. Shell expressions entered there expand in the configured shell from the tab’s working directory.
 
@@ -88,11 +89,11 @@ Highlighting uses the filename, desktop MIME type, shebang, and document content
 
 **Help → Dictionary scopes** explains how a word keeps its kernel definitions and can add field definitions ending in `@ [scope]`. Reading lays out one definition per line and shows the scope beside it. Source keeps the wiki links and suffixes editable.
 
-Open a file normally to edit text or launch the system's default application. A Makefile, TeX document, shell script, CSV, or text file with an unfamiliar suffix opens in CodeMirror at its original path. The editor supports files up to 16 MiB. It reads UTF-8, UTF-32 with a byte-order mark, and UTF-16 with a mark or a recognizable byte pattern. External opens leave the current document in place and report launch errors.
+Single-click a text file to edit it. A Makefile, TeX document, shell script, CSV, or text file with an unfamiliar suffix opens in CodeMirror at its original path. The editor supports files up to 16 MiB. It reads UTF-8, UTF-32 with a byte-order mark, and UTF-16 with a mark or a recognizable byte pattern.
 
-Right-click an image, video, or PDF and choose **Preview in YHWH** to open it in the workspace. All three viewers have fullscreen and **Open in system app**. Image zoom starts at Fit. Use Left and Right to browse sibling images, `+` and `-` to zoom, `0` to fit, `1` for actual size, and `R` or Shift+R to rotate. Drag a zoomed image to pan. Video uses native controls. Space or K toggles playback, Left and Right seek, Up and Down adjust volume, M mutes, and F toggles fullscreen. Video formats depend on the installed Electron runtime.
+Single-click a PDF, binary image, or video to preview it in the workspace. For any binary file, double-click, press Enter, or right-click and choose **Open in system app** to use the desktop’s default application. Each viewer also offers fullscreen and **Open in system app**. Choose **Preview in YHWH** from the context menu to preview a textual image such as SVG. Image zoom starts at Fit. Use Left and Right to browse sibling images, `+` and `-` to zoom, `0` to fit, `1` for actual size, and `R` or Shift+R to rotate. Drag a zoomed image to pan. Video uses native controls. Space or K toggles playback, Left and Right seek, Up and Down adjust volume, M mutes, and F toggles fullscreen. Video formats depend on the installed Electron runtime.
 
-PDF pages scroll continuously. Use Ctrl+F to search, the page number to jump, or the outline picker when the document has one. Select text on the page to copy it. Ctrl+wheel over an image or PDF zooms around the pointer. Elsewhere it scales the interface. Settings → Files & editor → Open PDFs defaults to System app and offers Preview here or Ask each time (`pdf_open=external`, `preview`, or `ask` in rc). The viewer opens a read-only copy of PDFs up to 64 MiB.
+PDF pages scroll continuously. Use Ctrl+F to search, the page number to jump, or the outline picker when the document has one. Select text on the page to copy it. Ctrl+wheel over an image or PDF zooms around the pointer. Elsewhere it scales the interface. For PDF links and open commands, Settings → Files & editor → Open PDFs from links and commands defaults to System app and offers Preview here or Ask each time (`pdf_open=external`, `preview`, or `ask` in rc). The viewer opens a read-only copy of PDFs up to 64 MiB.
 
 ## Hierarchical configuration
 
@@ -102,16 +103,16 @@ All of these are optional:
 2. `${XDG_CONFIG_HOME:-~/.config}/yhwh`
 3. `~/.global` or `YHWH_USER_PREFIX`, with legacy `~/.yhwh` read ahead of the default
 4. `.yhwh` in ancestors, from the filesystem root down to the current directory (and a matching file-specific section)
-5. `~/.rc`, linked to `~/.global/etc/rc`
+5. `settings.rc` in the user configuration directory
 
 Browsing never creates a `.yhwh`, `.obsidian`, or other metadata directory. Chromium's application state lives under the user config directory's `state/`, or `YHWH_DATA_DIR`. Override the config directories with `YHWH_CONFIG_HOME` or `YHWH_SYSTEM_CONFIG`.
 
-Each prefix can contain `etc/profile` and a legacy `rc`. The app still reads existing `etc/settings.d` files and Three’s `rc.three`. Settings writes new values to `~/.rc`.
+Each prefix can contain `etc/profile` and a legacy `rc`. The app still reads existing `etc/settings.d` files and Three’s `rc.three`. Settings writes new values to `settings.rc`. Use **env** for the real Bash environment and the startup source in `~/.rc`. See `man rc`, `man prefix`, and `man prefixes`.
 
 In a scoped block, an unindented line is a path. Its indented lines are ordinary Bash statements. Comments and empty lines work. A scope applies to itself and descendants, using complete path components. General scopes run before specific scopes. Equally specific sections run in source order.
 
 ```sh
-# ~/.rc
+# ~/.config/yhwh/settings.rc
 : <<'YHWH_SCOPED_SETTINGS'
 /
     theme='yhwh'

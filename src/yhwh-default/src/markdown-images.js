@@ -1,4 +1,4 @@
-import { imageName } from '../../lib/file-type.cjs';
+import { imageName } from '../../lib/file-mime.cjs';
 import { wikiReference } from '../../lib/wiki-link.mjs';
 
 export const wikiImagePattern = /^!\[\[([^\]\r\n]+)\]\]/;

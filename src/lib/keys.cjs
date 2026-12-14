@@ -1,5 +1,6 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
 const { spawn } = require('node:child_process');
 const { canonical, listing, modifiers, inheritScoped } = require('./key-names.cjs');
 const { root } = require('./paths.cjs');
@@ -36,10 +37,12 @@ const replacedDefaults = {
   'alt/up.js': [commandSource('parent'), commandSource('parent', 'files')],
   'alt/left.js': commandSource('back'),
   'alt/right.js': commandSource('forward'),
-  'alt/shift/up.js': commandSource('terminal-grow'),
-  'alt/shift/down.js': commandSource('terminal-shrink'),
-  'alt/shift/right.js': commandSource('files-grow'),
-  'alt/shift/left.js': commandSource('files-shrink'),
+  'alt/shift/up.js': [commandSource('terminal-grow'), commandSource('terminal-expand')],
+  'alt/shift/down.js': [commandSource('terminal-shrink'), commandSource('terminal-collapse')],
+  'alt/shift/right.js': [commandSource('files-grow'), commandSource('files-expand')],
+  'alt/shift/left.js': [commandSource('files-shrink'), commandSource('files-collapse')],
+  'ctrl/shift/h.js': commandSource('toggle-hidden', 'files'),
+  'ctrl/shift/k.js': commandSource('markdown-link', 'editor'),
   ...retiredDefaults,
 };
 
@@ -109,9 +112,13 @@ async function load(config) {
       effective.set(binding.combo, inheritScoped({ ...binding, prefix }, inherited.get(binding.combo)));
     }
   }
-  const home = config.userRc || userRc(), homeDirectory = path.dirname(home);
+  const homeDirectory = config.home || os.homedir();
+  const home = config.userRc || userRc(homeDirectory, config.userDirectory);
   try {
-    const [source, legacy] = await Promise.all([readUserRc(homeDirectory), readShellFile(legacyShellRc(homeDirectory)).catch(() => null)]);
+    const [source, legacy] = await Promise.all([
+      readUserRc(homeDirectory, path.dirname(home), { legacy: config.legacySettings }),
+      readShellFile(legacyShellRc(homeDirectory)).catch(() => null),
+    ]);
     const text = keySource(source || '', legacy), literal = parseBindings(text, home);
     const overrides = config.shellKeys === undefined ? literal : parseBindings(text, home, { arrays: false });
     for (const binding of parseShellBindings(config.shellKeys || [], home)) {
@@ -171,11 +178,12 @@ function namespace(bindings, input, current = '') {
   return { directory, bindings: bindings.filter(binding => required.every(part => binding.combo.split('/').includes(part))) };
 }
 async function saveHome(config, value, action, command, expected, when = '') {
-  const combo = canonical(value), home = userRc();
+  const combo = canonical(value), homeDirectory = config.home || os.homedir();
+  const home = config.userRc || userRc(homeDirectory, config.userDirectory);
   const current = (await load(config)).bindings.find(binding => binding.combo === combo) || null;
   if (JSON.stringify(current) !== JSON.stringify(expected)) throw new Error('This binding changed on disk. Reload keys before editing.');
   if (action === 'reset' && !current?.bshrc) return;
-  const legacy = await readShellFile(legacyShellRc()).catch(() => null);
+  const legacy = await readShellFile(legacyShellRc(homeDirectory)).catch(() => null);
   await changeUserRc(source => {
     const homeBinding = parseBindings(keySource(source, legacy), home).find(binding => binding.combo === combo) || null;
     let own = null;
@@ -185,7 +193,7 @@ async function saveHome(config, value, action, command, expected, when = '') {
     }
     if (JSON.stringify(homeBinding) !== JSON.stringify(own || null)) throw new Error('This binding changed on disk. Reload keys before editing.');
     return updateBinding(adoptLegacyKeys(source, legacy), combo, action, command, when);
-  });
+  }, homeDirectory, path.dirname(home));
 }
 async function save(config, value, action, command, expected, when = '') {
   const combo = canonical(value), loaded = await load(config);

@@ -170,7 +170,7 @@ test('installation prefix uses the shell rc, environment, and home default', asy
   const configured = await cli(['prefix', '--json']);
   const layout = JSON.parse(configured.stdout);
   assert.equal(layout.source, '~/.bshrc');
-  assert.equal(layout.dirs.man, path.join(directory, 'custom prefix/usr/share/man'));
+  assert.equal(layout.dirs.man, path.join(directory, 'custom prefix/share/man'));
   assert.equal(layout.log, path.join(directory, 'custom prefix/var/log/yhwh'));
   await write('.rc', 'PREFIX="$HOME/canonical prefix"\n', { mode: 0o600 });
   const canonical = JSON.parse((await cli(['prefix', '--json'])).stdout);
@@ -180,7 +180,7 @@ test('installation prefix uses the shell rc, environment, and home default', asy
   assert.equal(override.stdout.trim(), path.join(directory, 'explicit prefix'));
 });
 
-test('home keys migrate to the linked rc and reject stale edits', async t => {
+test('home keys migrate to settings.rc and reject stale edits', async t => {
   const { cli, directory, write } = await fixture(t);
   const authored = 'export FAVORITE=terminal\n# yhwh-key ctrl/alt/k hotkeys\n';
   await write('.bshrc', authored);
@@ -195,7 +195,7 @@ test('home keys migrate to the linked rc and reject stale edits', async t => {
   assert.match(stale.stderr, /changed on disk/);
   assert.equal((await keys('reset', 'f8', '--expect=' + JSON.stringify(existing))).code, 0);
   const inherited = JSON.parse((await keys('list')).stdout).find(binding => binding.combo === 'ctrl/alt/k');
-  assert.equal(inherited.filename, path.join(directory, '.rc'));
+  assert.equal(inherited.filename, path.join(directory, '.config/yhwh/settings.rc'));
   assert.equal((await keys('reset', 'ctrl/alt/k', '--expect=' + JSON.stringify(inherited))).code, 0);
   assert.deepEqual(JSON.parse((await keys('list')).stdout), []);
   assert.equal(await fs.readFile(path.join(directory, '.bshrc'), 'utf8'), authored);

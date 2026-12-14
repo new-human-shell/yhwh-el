@@ -1,0 +1,43 @@
+.TH PREFIX 7
+.SH NAME
+prefix \- choose where to install programs
+.SH DESCRIPTION
+An installation prefix is the directory above a program's installed
+commands, libraries, configuration, and manuals.
+Under a prefix, commands typically go in
+.BR bin ,
+libraries in
+.BR lib ,
+configuration in
+.BR etc ,
+and manuals in
+.BR share/man .
+For example, a command installed under
+.I /usr/local
+typically runs from
+.IR /usr/local/bin .
+.PP
+YHWH uses
+.B PREFIX
+for the installation destination you choose in
+.BR "env > Prefixes" .
+The default is
+.IR ~/.global .
+A prefix in your home directory lets you install programs without admin
+privileges.
+For a project that accepts the Make convention, you can install it there
+with
+.BR "make PREFIX=\(dq$PREFIX\(dq install" .
+.PP
+.B PREFIXES
+lists directories that already supply programs and other files to your
+shell. Include your installation prefix in that list when you want the
+shell to discover the files installed there.
+.SH FILES
+.TP
+.I $PREFIX/etc/rc
+The YHWH shell configuration tracked in the prefix's Git repository.
+.SH SEE ALSO
+.BR yhwh-el (1),
+.BR rc (5),
+.BR prefixes (7)

@@ -55,7 +55,8 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   await fs.writeFile(videos[1], fixtures['preview.webm']);
   await page.evaluate(() => window.YHWH.refresh());
   const fileList = page.locator('#file-list');
-  await fileList.getByRole('option', { name: 'preview.webm', exact: true }).click();
+  await fileList.press('Escape');
+  await fileList.getByRole('option', { name: 'preview.webm', exact: true }).click({ modifiers: ['Control'] });
   await fileList.getByRole('option', { name: 'second-preview.webm', exact: true }).click({ modifiers: ['Control'] });
   await page.waitForFunction(() => document.querySelectorAll('#file-list [aria-selected="true"]').length === 2);
   assert.deepEqual(await page.evaluate(() => [...window.YHWH.active().selected]), videos);
@@ -209,10 +210,12 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   await pdfRow.click({ modifiers: ['Control'] });
   assert.equal(await pdfRow.getAttribute('aria-selected'), 'true');
   assert.notEqual(await app.evaluate(() => globalThis.openedFiles.at(-1)), path.join(directory, 'preview.pdf'));
-  await pdfRow.dblclick(); await page.waitForFunction(() => window.YHWH.active().file.name === 'preview.pdf');
+  await pdfRow.click(); await page.waitForFunction(() => window.YHWH.active().file.name === 'preview.pdf');
   await pdfRow.click({ button: 'right' });
   await menu.waitFor();
-  assert.deepEqual(await menu.locator('button').allTextContents(), ['cp', 'mv', 'rm', 'Preview in YHWH']);
+  assert.deepEqual((await menu.locator('button').allTextContents()).slice(0, 3), ['cp', 'mv', 'rm']);
+  await menu.getByRole('menuitem', { name: 'Preview in YHWH', exact: true }).waitFor();
+  await menu.getByRole('menuitem', { name: 'Open in system app', exact: true }).waitFor();
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
   await page.locator('.viewer-pdf:visible').getByRole('button', { name: 'Open in system app', exact: true }).click();

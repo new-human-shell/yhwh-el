@@ -9,19 +9,26 @@ const keys = require('../../lib/keys.cjs');
 const { commandFor } = require('../../lib/workspace-keys.cjs');
 const { match } = require('../../lib/key-names.cjs');
 
-test('desktop sessions forward both Files chords and both sets of layout arrows', async () => {
+test('desktop sessions forward both Files chords, layout arrows, and resize arrows', async () => {
   const config = { values: {}, keys: { bindings: await keys.scan(keys.defaults) } };
   const bindings = new Map(desktopKeys(config).map(key => [key.combo, key]));
   assert.equal(bindings.has('ctrl/d'), false);
   for (const combo of ['ctrl/f', 'ctrl/shift/e']) assert.equal(bindings.get(combo).action, 'cycle-files');
-  const actions = { up: 'terminal-expand', down: 'terminal-collapse', left: 'files-collapse', right: 'files-expand' };
-  for (const [direction, action] of Object.entries(actions)) {
+  const actions = {
+    up: ['terminal-expand', 'terminal-grow'], down: ['terminal-collapse', 'terminal-shrink'],
+    left: ['files-collapse', 'files-shrink'], right: ['files-expand', 'files-grow'],
+  };
+  for (const [direction, [step, resize]] of Object.entries(actions)) {
     const key = direction[0].toUpperCase() + direction.slice(1);
-    for (const [mod, gtk, qt] of [['ctrl', 'Control', 'Ctrl'], ['alt', 'Alt', 'Alt']]) {
+    for (const [mod, gtk, qt, action] of [['ctrl', 'Control', 'Ctrl', step], ['alt', 'Alt', 'Alt', resize]]) {
       const combo = `${mod}/shift/${direction}`;
       assert.deepEqual(bindings.get(combo), { combo, action, gtk: `<${gtk}><Shift>${key}`, qt: `${qt}+Shift+${key}` });
     }
   }
+  config.values.desktop_keys = 'ctrl/shift/h';
+  assert.deepEqual(desktopKeys(config), [
+    { combo: 'ctrl/shift/h', action: 'files-collapse', gtk: '<Control><Shift>h', qt: 'Ctrl+Shift+H' },
+  ]);
 });
 
 test('desktop accelerators and pane bindings come from the same sourceable home rc', async t => {

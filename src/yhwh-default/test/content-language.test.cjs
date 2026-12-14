@@ -3,6 +3,8 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const test = require('node:test');
+const { highlightTree, tagHighlighter, tags } = require('@lezer/highlight');
+const { description } = require('../../lib/editor-language.mjs');
 const { fileType } = require('../../lib/file-type.cjs');
 const files = require('../../lib/files.cjs');
 
@@ -22,6 +24,7 @@ test('interpreter names and env wrappers identify extensionless scripts', () => 
     ['#!/usr/bin/env --split-string=bash -eu', 'shell'],
     ['#!/bin/ash', 'shell'],
     ['#!/usr/bin/env node', 'javascript'],
+    ['#!/usr/bin/env luajit', 'lua'],
   ]) assert.equal(detect(line + '\r\n'), language, line);
   assert.equal(detect('#!/usr/bin/env pytho'), 'plain');
   assert.equal(detect('#!/usr/bin/env pytho\n\nprint(\'hello syntax\')'), 'python');
@@ -63,6 +66,44 @@ test('a recognized filename, strong header or user choice can settle language', 
   assert.equal(detect('#!/usr/bin/python3', 'script.sh', 'application/x-shellscript'), 'python');
   assert.equal(detect('- [ ] Example', 'note', 'text/plain', 'filename\tnote\tplain'), 'plain');
   assert.equal(detect('<?xml version="1.0"?><tileset />', 'tiles.tsx', 'application/x-tiled-tsx'), 'xml');
+});
+
+test('project files with conventional names use the available grammar', () => {
+  for (const [filename, language] of [
+    ['Cargo.lock', 'toml'], ['flake.lock', 'json'], ['.envrc', 'shell'],
+    ['.clang-format', 'yaml'], ['Vagrantfile', 'ruby'], ['config.nix', 'nix'],
+  ]) assert.equal(detect('', filename), language, filename);
+});
+
+test('desktop entries recognize a suffix, desktop MIME or the opening group and color their fields', async () => {
+  const content = '# Wnix\n[Desktop Entry]\nName[en]=Wnix Installer\n';
+  const language = detect(content);
+  assert.equal(language, 'desktop entry');
+  assert.equal(detect('', 'wnix-installer.desktop'), language);
+  assert.equal(detect('', 'launcher', 'application/x-desktop'), language);
+  assert.equal(detect('A reference follows.\n[Desktop Entry]\n'), 'plain');
+
+  const { language: grammar } = await description(language).load();
+  const highlighter = tagHighlighter([
+    { tag: tags.documentMeta, class: 'group' }, { tag: tags.propertyName, class: 'key' },
+    { tag: tags.string, class: 'value' }, { tag: tags.comment, class: 'comment' },
+  ]);
+  const tokens = [];
+  highlightTree(grammar.parser.parse(content), highlighter, (from, to, type) => tokens.push([content.slice(from, to), type]));
+  assert.deepEqual(tokens, [
+    ['# Wnix', 'comment'], ['[Desktop Entry]', 'group'], ['Name[en]', 'key'], ['Wnix Installer', 'value'],
+  ]);
+});
+
+test('Nix uses its CodeMirror grammar for keywords and strings', async () => {
+  const content = 'let name = "world"; in name';
+  const language = detect(content, 'custom', 'text/x-nix');
+  assert.equal(language, 'nix');
+  const { language: grammar } = await description(language).load();
+  const highlighter = tagHighlighter([{ tag: tags.keyword, class: 'keyword' }, { tag: tags.string, class: 'string' }]);
+  const tokens = [];
+  highlightTree(grammar.parser.parse(content), highlighter, (from, to, type) => tokens.push([content.slice(from, to), type]));
+  assert.deepEqual(tokens, [['let', 'keyword'], ['"world"', 'string'], ['in', 'keyword']]);
 });
 
 test('opening extensionless tasks uses Markdown in the normal file read path', async t => {
