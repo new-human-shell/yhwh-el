@@ -8,6 +8,11 @@ const { userDirectory } = require('./config.cjs');
 const createSession = require('./session.cjs');
 const { createMerchBrowser } = require('./merch-browser.cjs');
 const { createHouseCredentials } = require('./house-credentials.cjs');
+const { createDb } = require('./db.cjs');
+const { createAsk } = require('./ask.cjs');
+const { installDbWebsiteGuests } = require('./db-website.cjs');
+const dbTabs = new Map();
+const dbActions = new Map(), dbWrites = new Map();
 const { createScreenRecorder } = require('./screen-recorder.cjs');
 const { binnamonWindowShape } = require('../../lib/binnamon-shape.mjs');
 
@@ -102,12 +107,45 @@ else {
   app.whenReady().then(launch).catch(error => { dialog.showErrorBox(ui("yhwh-could-not-start"), error.stack || error.message); app.quit(); });
 }
 app.on('will-quit', session.stop);
+app.on('will-quit', closeDebuggers);
+
+function closeDebuggers() {
+  for (const db of dbTabs.values()) db.close();
+  dbTabs.clear();
+}
 
 async function launch() {
   recorder = createScreenRecorder(message => {
     if (window && !window.isDestroyed()) window.webContents.send('screen-recording:status', message);
   });
   await session.start(process.argv, process.cwd());
+  for (const operation of ['list', 'open', 'save', 'annotate', 'pdf', 'external', 'run', 'status', 'release']) {
+    handle(`db:${operation}`, (tab, ...args) => {
+      if (typeof tab !== 'string' || !/^[a-f0-9-]{36}$/i.test(tab)) throw new Error('Invalid debugger tab.');
+      let db = dbTabs.get(tab);
+      if (operation === 'release') {
+        db?.close();
+        dbTabs.delete(tab);
+        return;
+      }
+      if (!db && operation === 'list') {
+        db = createDb({ appRoot: paths.root, shell, actions: dbActions, writes: dbWrites });
+        dbTabs.set(tab, db);
+      }
+      if (!db) throw new Error('Open the debugger in this tab first.');
+      return db[operation](...args);
+    });
+  }
+  for (const operation of ['peek', 'next', 'review']) {
+    handle(`ask:${operation}`, async (cwd, output, ...args) => {
+      const ask = await createAsk({ cwd, output, fallback: process.env.YHWH_DB_ROOT || process.env.YHWH_ED_ROOT || paths.root });
+      return ask[operation](...args);
+    });
+  }
+  handle('db:choose', async () => {
+    const result = await dialog.showOpenDialog(window, { title: 'Open Root checkout', properties: ['openDirectory'] });
+    return result.canceled ? null : result.filePaths[0];
+  });
   handle('window:desktop', async (action, tab, filename) => {
     if (action === 'state') return { controls: customFrame, reload: canReload, maximized: window.isMaximized() };
     if (action === 'reload' && canReload) {
@@ -135,7 +173,7 @@ async function launch() {
     ...geometry,
     ...((customFrame || qde) && { frame: false }),
     title: ui("yhwh"), icon, autoHideMenuBar: true,
-    webPreferences: { preload: paths.output('default/ui/preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: paths.output('default/ui/preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true, webviewTag: true },
   });
   if (customFrame) {
     const sendMaximized = () => window.webContents.send('window:maximized', window.isMaximized());
@@ -143,15 +181,17 @@ async function launch() {
     window.on('unmaximize', sendMaximized);
   }
   if (maximized) window.maximize();
+  installDbWebsiteGuests(window.webContents, url => [...dbTabs.values()].some(db => db.isWebsiteURL(url)));
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   window.webContents.on('will-navigate', event => event.preventDefault());
   window.webContents.on('did-start-navigation', event => {
     if (event.isMainFrame && !event.isSameDocument) {
       merch.close();
+      closeDebuggers();
       session.resetBinnamon();
     }
   });
-  window.webContents.on('render-process-gone', () => session.resetBinnamon());
+  window.webContents.on('render-process-gone', () => { closeDebuggers(); session.resetBinnamon(); });
   window.on('close', event => {
     if (shuttingDown) return;
     if (qde) {

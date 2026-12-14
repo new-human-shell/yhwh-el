@@ -21,11 +21,6 @@
     </div>
     <div class="titlebar-center">
       <button type="button" class="brand" data-command="about" title="About YHWH" aria-label="About YHWH">YHWH</button>
-      <nav class="desktop-shell-tools" aria-label="Shell tools">
-        <button type="button" data-command="names-bin" title="Browse bin">bin</button>
-        <button type="button" data-command="workspace-shell" title="Open Big Shell">sh</button>
-        <button type="button" data-command="write-shell-action" title="Write an action">#!</button>
-      </nav>
     </div>
     <div class="titlebar-end">
       <div class="personality">
@@ -49,14 +44,19 @@
       </label>
     </div>
   </header>
-  <div class="tab-strip"><span class="tab-namespace">/bin</span><nav id="tabs" role="tablist" aria-label="Workspace tabs"></nav><nav id="binnamon-tabs" role="tablist" aria-label="Native applications" hidden></nav><button data-command="new-tab" data-shortcut-label="New tab" aria-label="New tab">＋</button>
+  <div class="tab-strip"><nav id="tabs" role="tablist" aria-label="Workspace tabs"></nav><nav id="binnamon-tabs" role="tablist" aria-label="Native applications" hidden></nav><button data-command="new-tab" data-shortcut-label="New tab" aria-label="New tab">＋</button>
     <div id="interface-history" role="group" aria-label="Workspace history"><button type="button" data-command="undo-interface" title="Undo workspace change (Ctrl+Z)" aria-label="Undo workspace change" aria-keyshortcuts="Control+Z" disabled>↶</button><button type="button" data-command="redo-interface" title="Redo workspace change (Ctrl+Y)" aria-label="Redo workspace change" aria-keyshortcuts="Control+Y" disabled>↷</button></div>
     <button type="button" class="quiet shortcut-trigger tab-library" data-command="palette" data-shortcut-label="/lib">/lib <kbd aria-hidden="true" hidden></kbd></button></div>
   <div class="workspace workspace-split mod-root" id="workspace">
-    <nav class="ribbon side-dock-ribbon" aria-label="Tools">
-      <button type="button" class="ribbon-file-tool" data-command="toggle-files" data-shortcut-label="File manager" aria-label="Toggle file manager" aria-controls="navigation-area" aria-expanded="false">ls</button>
-      <button type="button" class="ribbon-file-tool" data-command="workspace-shell" title="Open workspace shell" aria-label="Open workspace shell">sh</button>
+    <nav class="ribbon side-dock-ribbon" aria-label="Workspace modes">
+      <button type="button" class="ribbon-file-tool" data-command="ls" data-workspace-mode aria-controls="navigation-area" title="Files in this directory">ls</button>
+      <button type="button" class="ribbon-file-tool" data-command="cd" data-workspace-mode aria-controls="cd-mode" title="Navigate directories">cd</button>
+      <button type="button" class="ribbon-file-tool" data-command="ed" data-workspace-mode aria-controls="documents" title="Read and edit files">ed</button>
+      <button type="button" class="ribbon-file-tool" data-command="db" data-workspace-mode aria-controls="db-workspace" title="Review Root repositories" hidden>db</button>
       <div class="ribbon-spacer"></div>
+      <button type="button" class="ribbon-file-tool" data-command="tty" data-workspace-mode aria-controls="terminal-panel" title="Terminal">tty</button>
+      <button type="button" class="ribbon-file-tool" data-command="env" data-workspace-mode aria-controls="env-mode" title="Environment" hidden>env</button>
+      <button type="button" class="ribbon-file-tool" data-command="man" data-workspace-mode aria-controls="man-mode" title="Manual pages" hidden>man</button>
       <button type="button" class="ribbon-file-tool" data-command="settings" data-shortcut-label="/etc" aria-label="/etc · Settings">/etc</button>
     </nav>
     <div id="navigation-area" class="navigation-area">
@@ -81,17 +81,14 @@
         <footer class="directory-footer" aria-label="Working bookmark">
           <button type="button" data-command="anchor-here">Set @</button>
         </footer>
-        <form class="file-filter">
-          <div class="file-filter-command">
-            <select id="file-source" aria-label="Files source"><option value="ls">ls</option><option value="find">find</option></select>
-            <code aria-hidden="true">| grep</code><input id="file-filter" type="text" aria-label="Filter paths" spellcheck="false" autocomplete="off">
-          </div>
-          <label class="file-view-picker"><code aria-hidden="true">|</code><select id="file-view" aria-label="Files view"><option value="list">list</option><option value="icons">icon</option></select></label>
-        </form>
         <div id="directory-menu" class="directory-menu" popover="auto" role="menu" aria-label="File actions"></div>
       </section>
       <div class="resize-handle sidebar-resize" role="separator" aria-label="Resize file manager"></div>
     </div>
+    <section id="cd-mode" class="workspace-mode" aria-label="Directory navigator" hidden></section>
+    <section id="db-workspace" class="workspace-mode" aria-label="Root repository debugger" hidden></section>
+    <section id="env-mode" class="workspace-mode" aria-label="Environment variables" hidden></section>
+    <section id="man-mode" class="workspace-mode" aria-label="Manual pages" hidden></section>
     <main class="focus-area workspace-split" id="focus-area">
       <div id="reading-stack" class="reading-stack">
         <div id="center-panels" class="center-panels">
@@ -120,24 +117,11 @@
           </section>
           <section id="margin-box" class="margin-box" aria-label="In the margins" hidden></section>
         </div>
-        <section id="terminal-glass" class="terminal-glass" aria-label="Big Shell" hidden>
-          <div class="terminal-glass-viewport" hidden>
-            <div class="terminal-glass-projection" aria-hidden="true"></div>
-          </div>
-        </section>
       </div>
       <section id="terminal-panel" class="terminal-panel workspace-leaf" aria-label="/dev/tty" hidden>
         <div class="resize-handle terminal-resize" role="separator" aria-label="Resize terminal"></div>
-        <header class="pane-header"><span><select id="terminal-interface" aria-label="Choose terminal interface"><option value="terminal">/dev/tty</option><option value="eternal">/dev/llm</option></select> <small id="terminal-cwd"></small></span><div><span class="sync-label" id="shell-state">↔ Files</span><button data-command="add-name">Add name</button><button data-command="places">Places</button><button data-command="terminal-bottom" title="Dock terminal below document">Dock below</button><button data-command="expand-terminal" title="Expand or restore terminal" aria-label="Expand terminal">⛶</button><button data-command="toggle-terminal" title="Hide terminal" aria-label="Hide terminal">×</button></div></header>
+        <header class="pane-header"><span>tty <small id="terminal-cwd"></small></span><div><span class="sync-label" id="shell-state">↔ Files</span><button data-command="add-name">Add name</button><button data-command="places">Places</button><button data-command="terminal-bottom" title="Dock terminal below document">Dock below</button><button data-command="expand-terminal" title="Expand or restore terminal" aria-label="Expand terminal">⛶</button><button data-command="toggle-terminal" title="Hide terminal" aria-label="Hide terminal">×</button></div></header>
         <div id="terminals"></div>
-        <div id="terminal-eternal" hidden>
-          <div class="eternal-controls" hidden><span id="eternal-status" role="status"></span><button type="button" data-command="eternal-start">Start a new session</button></div>
-          <div id="eternal-sessions"></div>
-          <div class="eternal-bar" aria-label="Eternal controls">
-            <div id="eternal-context"><strong id="eternal-mode"></strong><span id="eternal-agent"></span><span class="muted" id="eternal-access"></span></div>
-            <div class="eternal-actions"><button type="button" class="shortcut-trigger" data-command="slash-commands" data-shortcut-label="Shell prompt">Shell <kbd aria-hidden="true" hidden></kbd></button><button type="button" class="shortcut-trigger" data-command="shortcut-guide" data-shortcut-label="alias" aria-label="alias · Keyboard shortcuts">alias <kbd aria-hidden="true" hidden></kbd></button></div>
-          </div>
-        </div>
       </section>
     </main>
     <aside id="right-panels" class="right-panels"></aside>
@@ -172,7 +156,7 @@
           </div>
         </div>
       </div>
-      <button type="button" id="lost-found-button" data-command="lost-found" aria-haspopup="menu" aria-controls="lost-found-menu" aria-expanded="false">lost+found</button>
+      <button type="button" data-command="ask" title="Review proposed statements" aria-haspopup="dialog" hidden>ask</button>
     </div>
     <div id="home-menu" class="directory-menu" popover="auto" role="group" aria-label="/home">
       <button type="button" id="house-reminder" data-command="house-setup">YHWH needs a house</button>
@@ -181,7 +165,6 @@
     </div>
   </footer>
   <div id="var-menu" class="directory-menu" popover="auto" role="menu" aria-label="/var"></div>
-  <div id="lost-found-menu" class="directory-menu" popover="auto" role="menu" aria-label="lost+found"></div>
   <dialog id="dialog"></dialog><div id="toast" role="status" aria-live="polite"></div>
   <output id="interface-zoom" popover="manual" aria-label="Interface zoom"></output>
   <style id="user-theme"></style>

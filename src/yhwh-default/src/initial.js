@@ -6,7 +6,7 @@ const escape = value => String(value ?? '').replace(/[&<>"']/g, char => `&#${cha
 const locations = { Initials: '~/.initialrc', Words: '~/bin', Atomics: '/bin', Builtins: '/usr/bin' };
 
 export function installInitial(app, options) {
-  const { mobile, platform, call, promptPath, displayPath, switchToUnix, changeWorld } = options;
+  const { mobile, platform, call, promptPath, displayPath, changeWorld } = options;
   let dialog, liveTimer, dialogRevision = 0;
   const button = (label, action, primary = false) => `<button type="button" data-initial="${action}"${primary ? ' class="primary"' : ''}>${label}</button>`;
   const buttons = items => items.map(([label, action]) => button(label, action)).join('');
@@ -84,7 +84,7 @@ export function installInitial(app, options) {
       if (mobile) throw new Error('Sourcing a shell profile requires a Unix host.');
       return runShell('cwat --reload');
     },
-    builtins: () => [...app.commands.values()].filter(item => !['initial', 'ted', 'initial-command', 'initial-draw', 'initial-new', 'initial-rc', 'terminal-interface', 'logos', 'narrative', 'pause-walk'].includes(item.id)),
+    builtins: () => [...app.commands.values()].filter(item => !['initial', 'ted', 'initial-command', 'initial-draw', 'initial-new', 'initial-rc', 'logos', 'narrative', 'pause-walk'].includes(item.id)),
     chroot: async path => {
       const tab = app.active();
       await folderRoot(tab, path);
@@ -311,9 +311,8 @@ export function installInitial(app, options) {
   async function runShell(source) {
     if (!source.trim()) throw new Error('Enter a command to run in the tab shell.');
     return launchFull(async () => {
-      switchToUnix();
       const tab = app.active();
-      await app.focusTerminal(tab);
+      await app.run('tty');
       await call('terminal:run', tab.id, source);
     });
   }
@@ -701,19 +700,12 @@ export function installInitial(app, options) {
   app.addCommand({ id: 'initial-actions', name: 'bin · Actions', run: bin, inPalette: mobile });
   if (!mobile) {
     app.addCommand({ id: 'ted', name: 'bin', run: bin, inPalette: false });
-    app.addCommand({ id: 'terminal-interface', name: 'Choose /dev/tty or /dev/llm', run: async () => {
-      await app.run('focus-terminal');
-      requestAnimationFrame(() => {
-        const selector = document.querySelector('#terminal-interface');
-        selector.focus();
-        try { selector.showPicker?.(); } catch {} // Keyboard selection also works without a picker API.
-      });
-    } });
+
   }
   if (!mobile && platform !== 'win32') app.addCommand({ id: 'manage-bshrc', name: 'Manage ~/.rc', run: showBshrc });
   app.addCommand({ id: 'initial-draw', name: 'Draw a gesture', run: () => drawGlass(), inPalette: mobile });
   app.addCommand({ id: 'initial-new', name: '#! · New action', inPalette: mobile, run: () => editAction() });
   app.addCommand({ id: 'initial-rc', name: 'Edit aliases file', run: openRC });
   app.addCommand({ id: 'initial-dot-settings', name: 'Gesture dot settings', inPalette: false, run: dotSettings });
-  return { ...library, open: openBin, openCommand, mountShell, practice, runShell, draw: () => drawGlass(), switchToUnix };
+  return { ...library, open: openBin, openCommand, mountShell, practice, runShell, draw: () => drawGlass() };
 }

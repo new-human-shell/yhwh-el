@@ -138,7 +138,7 @@ async function resolveConfig(target, options = {}) {
       const saved = keyArray.map(([index, value]) => `[${index}]=${quote(value)}`).join(' ');
       lines.push(`declare -a yhwh_keys=(${saved})`);
     }
-    lines.push(code, 'command env -0 >&3',
+    lines.push(code, 'command -p env -0 >&3',
       "builtin printf '\\0' >&3",
       'if builtin declare -p yhwh_keys &>/dev/null; then',
       "  builtin printf '1\\0' >&3",

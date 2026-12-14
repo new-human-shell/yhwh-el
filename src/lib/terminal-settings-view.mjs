@@ -1,4 +1,4 @@
-export function mountTerminalSettings(parent, { request, openFile, livePath, unavailable, openShell, places, report }) {
+export function mountTerminalSettings(parent, { request, openFile, livePath, unavailable, openShell, openEnvironment, places, report }) {
   const doc = parent.ownerDocument;
   function add(container, tag, text, className) {
     const node = doc.createElement(tag);
@@ -29,7 +29,7 @@ export function mountTerminalSettings(parent, { request, openFile, livePath, una
   if (unavailable) {
     add(parent, 'p', unavailable);
     const actions = add(parent, 'div', '', 'shell-settings-actions');
-    if (openShell) button(actions, 'Open sh', openShell);
+    if (openShell) button(actions, 'Open tty', openShell);
     if (places) button(actions, 'Places', places);
     return;
   }
@@ -106,6 +106,10 @@ export function mountTerminalSettings(parent, { request, openFile, livePath, una
     button(tools, startup.exists === false ? 'Create and edit startup file' : 'Edit startup file', async () =>
       openFile(await request('edit', { filename: startup.filename })));
     if (places) button(tools, 'Places', places);
+    if (openEnvironment) {
+      button(tools, 'Open env', openEnvironment);
+      return;
+    }
     if (!startup.values) return;
 
     const fields = add(body, 'div', '', 'shell-settings-fields');

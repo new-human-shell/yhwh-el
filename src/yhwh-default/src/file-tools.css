@@ -1,6 +1,4 @@
 .ribbon .ribbon-file-tool { font: 600 .75rem ui-monospace, monospace; }
-.ribbon [data-command="toggle-files"] { border: 1px solid var(--line); }
-.ribbon [data-command="toggle-files"][aria-expanded="true"] { background: var(--purple-bg); color: var(--text); }
 .navigation-buttons > [data-command="toggle-hidden"] { width: 28px; height: 32px; padding: 0; border: 1px solid var(--line); font: 600 .75rem ui-monospace, monospace; color: var(--muted); }
 .navigation-buttons > [data-command="toggle-hidden"][aria-pressed="true"] { background: #000; color: #fff; }
 .directory-menu button[aria-checked="true"] { background: var(--purple-bg); color: var(--purple); }

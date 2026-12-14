@@ -7,11 +7,9 @@ const { eternalCommand } = require('../../lib/eternal.cjs');
 const { eternalSession } = require('../../lib/eternal-mode.cjs');
 const { levelAt } = require('../../lib/levels.cjs');
 const { isSamuelRuntime } = require('../../lib/runtime-mode.cjs');
-const { eternal: settings } = require('../../../etc/default/workspace-settings.json');
 const paths = require('../../lib/paths.cjs');
 
-test('Samuel follows restricted access and has no manual read-only option', () => {
-  assert.deepEqual(Object.keys(settings.backend_permissions.choices), ['workspace-write', 'yolo']);
+test('Samuel follows restricted runtime access', () => {
   assert.equal(levelAt(80).id, 'genesis');
   assert.equal(eternalSession({ uid: 1000 }).mode, 'genesis');
   assert.equal(eternalSession({ uid: 1000, permissions: 'workspace-write' }).mode, 'samuel');

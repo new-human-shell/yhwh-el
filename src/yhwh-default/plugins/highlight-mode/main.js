@@ -2,7 +2,6 @@ const panes = '#files, #document, #terminal-panel, #inbox-view, #margin-box, .wo
 const sections = 'header, footer, nav, section, form, button, input, select, textarea, a[href], [aria-label], #documents, #terminals, #terminal-eternal, #eternal-sessions, .file-filter, .chat-layout, .chat-thread';
 const names = {
   header: 'Toolbar', footer: 'Footer', documents: 'Document content', terminals: 'Shell',
-  'terminal-eternal': '/dev/llm', 'eternal-sessions': 'Conversation',
   'file-filter': 'File filter', 'chat-layout': 'Conversation layout', 'chat-thread': 'Conversation',
 };
 const optionalPanes = [
@@ -257,16 +256,12 @@ export default function installHighlightMode(app) {
     input.setAttribute('aria-label', 'Message for Eternal');
     input.placeholder = 'What should change?';
     input.rows = 3;
-    content.append(input, button(app.showEternal ? 'Ask in Eternal' : 'Copy draft and open Eternal', async () => {
-      if (!input.value.trim()) return input.focus();
-      const draft = `In the running YHWH Electron app, I highlighted ${part}. ${input.value.trim()}`;
-      if (!app.showEternal) await navigator.clipboard.writeText(draft);
-      dialog.close();
-      stop();
-      if (app.showEternal) return app.showEternal(draft);
-      await host().newTab(host().active().cwd);
-      await host().run('eternal');
-      app.notice('Draft copied. Ctrl+Shift+V pastes it into Eternal.');
+    content.append(input, button('Copy draft and open tty', async () => {
+      const draft = input.value.trim();
+      if (!draft) return;
+      await navigator.clipboard.writeText(draft);
+      if (dialog.open) close();
+      await window.YHWH.run('tty');
     }));
     input.focus();
   }

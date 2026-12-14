@@ -128,7 +128,6 @@ export function installLogos(app, { mobile, call, modal, openBin }) {
           await refresh();
         } else {
           dialog.close();
-          app.initial.switchToUnix();
           await app.focusTerminal(tab);
           await call('terminal:run', tab.id, source.value);
         }

@@ -10,11 +10,10 @@ const files = require('../../lib/files.cjs');
 const { ruleFile, feedbackFile, languageRuleLine, languageFeedbackLine } = require('../../lib/editor-language.mjs');
 const { resolveConfig, configLocations, userDirectory, userRc, ensureUserRc, saveSettings, ancestors, settingsFile } = require('./config.cjs');
 const keys = require('../../lib/keys.cjs');
-const { listManuals, readManual } = require('./manuals.cjs');
+const { manualCatalog, readManual } = require('./manuals.cjs');
 const { resolveCdpath } = require('../../lib/cdpath.cjs');
 const { readDefinitionPrefix, saveDefinitionPrefix } = require('../../lib/definition-prefix.cjs');
 const { draft, message, pieceOfferingDraft } = require('../../lib/mail-message.cjs');
-const { eternalCommand } = require('../../lib/eternal.cjs');
 const { isSamuelRuntime } = require('../../lib/runtime-mode.cjs');
 const { userPrefix, initPrefix, installPath } = require('../../lib/user-prefix.cjs');
 const { installPaths } = require('../../lib/installation.cjs');
@@ -27,7 +26,8 @@ const tabAnchor = require('../../lib/tab-anchor.cjs');
 const { openWindow } = require('../../lib/tab-sessions.cjs');
 const folderMenu = require('./folder-menu.cjs');
 const { createName } = require('../../lib/names.cjs');
-const { listPrefixes, setPrefix } = require('../../lib/prefixes.cjs');
+const { listPrefixes, setPrefix, prefixRows } = require('../../lib/prefixes.cjs');
+const environmentMode = require('./environment.cjs');
 const { terminalSettings, saveTerminalSettings, editStartup, changeLoginShell, terminalShell } = require('../../lib/terminal-settings.cjs');
 const { elevated, firstRoot } = require('./exodus.cjs');
 const { trustedSudo, unavailable: sudoUnavailable } = require('./exodus-sudo.cjs');
@@ -190,7 +190,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     }
     const profiles = flag(argv, '--settings') === 'profiles';
     return { path: path.resolve(cwd, filename || cwd), tab: flag(argv, '--tab'), theme: flag(argv, '--theme'), warning, profiles,
-      ...(argv.includes('--folder-root') && { folderRoot: true }), ...(argv.includes('--external-terminal') && { externalTerminal: true }) };
+      ...(argv.includes('--db') && { db: true }), ...(argv.includes('--folder-root') && { folderRoot: true }), ...(argv.includes('--external-terminal') && { externalTerminal: true }) };
   }
 
   async function configFor(target) {
@@ -346,7 +346,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     const cwd = await worlds.physical({ cwd: directory, worldRoot, worldName });
     const definitions = await readDefinitionPrefix().catch(() => userPrefix());
     const searchPath = shellPath(config.environment.PATH).split(path.delimiter);
-    const env = {
+    let env = {
       ...config.environment, YHWH_USER_PREFIX: userPrefix(), YHWH_TAB: focus.id,
       YHWH_WINDOW: windowSession?.id, YHWH_TAB_ANCHOR: focus.anchor.filename,
       YHWH_CWAT: await tabAnchor.read(focus.anchor.filename), YHWH_ROOT: path.parse(cwd).root,
@@ -354,6 +354,18 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       YHWH_EXTERNAL_TAB_ANCHOR: external ? focus.anchor.filename : '',
       PATH: [...new Set([...searchPath, path.join(definitions, 'bin')])].join(path.delimiter),
     };
+    const [saved, prefixes] = await Promise.all([
+      environmentMode.readConfig().catch(() => ({})),
+      process.platform === 'win32' ? null : prefixRows({
+        ...env, PREFIX_FILE: env.PREFIX_FILE && path.resolve(cwd, env.PREFIX_FILE),
+      }).catch(() => null),
+    ]);
+    if ((prefixes && prefixes.source !== null) || saved.PATH) {
+      env = await environmentMode.project(env, prefixes?.rows || [], saved.PATH);
+    }
+    for (const [name, value] of Object.entries(saved)) if (value === null) env[name] = undefined;
+    if (saved.PATH) env.__yhwh_environment_path = env.PATH;
+    env.PREFIX ||= path.join(env.HOME || os.homedir(), '.global');
     return { cwd, directory, config, env };
   }
 
@@ -405,31 +417,21 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     } finally { workspaceJobs.delete(id); }
   }
 
-  async function startTerminal(focus, id, { eternal = false, external = false, prompt, glass } = {}) {
+  async function startTerminal(focus, id, { external = false, glass } = {}) {
     if (typeof id !== 'string' || !id || terminals.has(id)) throw new Error('Invalid terminal.');
-    const { cwd, directory, config, env } = await terminalContext(focus, external);
-    const { backend_agent: agent, backend_permissions: permissions, backend_reasoning: reasoning } = config.values;
-    const program = eternal ? await eternalCommand(cwd, env, {
-      agent, permissions, reasoning, confined: samuel, prompt,
-    }) : undefined;
+    const { cwd, env } = await terminalContext(focus, external);
     if (focuses.get(focus.id) !== focus) throw new Error('Closed tab.');
     if (terminals.has(id)) throw new Error('Invalid terminal.');
-    const slot = eternal ? 'eternalId' : 'terminalId';
-    if (!external && focus[slot]) throw new Error(eternal ? 'This tab already has an Eternal session.' : 'This tab already has a shell.');
+    if (!external && focus.terminalId) throw new Error('This tab already has a shell.');
     terminals.set(id, focus.id);
     if (external) externalTerminals.add(id);
-    else focus[slot] = id;
-    const job = { type: 'start', id, cwd, env: program?.env ? { ...env, ...program.env } : env,
-      allowExodus: !external && !program && exodusAvailable(),
-      program: program && { file: program.file, args: program.args, sandboxed: program.session.mode === 'samuel' } };
-    if (!nativeDirectory && !external && !program && (desktop || three)) {
-      job.glass = glass ?? (config.values.terminal !== 'true');
-    }
+    else focus.terminalId = id;
+    const job = { type: 'start', id, cwd, env, allowExodus: !external && exodusAvailable() };
+    if (!nativeDirectory && !external && (desktop || three)) job.glass = glass ?? false;
     try {
       if (nativeDirectory || external) await systemTerminals.start(job, () => terminals.get(id) === focus.id, Boolean(nativeDirectory && !external));
       else host.send(job);
     } catch (error) { forgetTerminal(id, focus); throw error; }
-    if (program) return { ...program.session, directory, cwd };
   }
 
   function forgetTerminal(id, focus) {
@@ -439,11 +441,25 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       focus.terminalId = null;
       if (exodusAvailable()) send('exodus:state', { id: focus.id, state: 'idle' });
     }
-    if (focus?.eternalId === id) focus.eternalId = null;
   }
 
   async function shellState(focus) {
     return focus?.terminalId ? tabAnchor.readShell(focus.anchor.filename) : [];
+  }
+
+  async function environmentState(focus) {
+    if (!focus) throw new Error('Closed tab.');
+    const rows = await shellState(focus);
+    const marker = rows.indexOf('__yhwh_env=1', 6);
+    if (marker >= 0) {
+      const exports = rows.slice(marker + 1).flatMap(row => {
+        const equal = row.indexOf('=');
+        return equal > 0 ? [[row.slice(0, equal), row.slice(equal + 1)]] : [];
+      });
+      return { cwd: rows[0], env: Object.fromEntries(exports), live: true };
+    }
+    const { cwd, env } = await terminalContext(focus);
+    return { cwd, env, live: false };
   }
 
   async function imageContext(focus) {
@@ -518,8 +534,10 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
   }
 
   async function prefixEnvironment(focus) {
+    if (!focus) throw new Error('Closed tab.');
     const [cwd, ...runtime] = await shellState(focus);
-    const environment = { ...process.env };
+    const { environment: configEnvironment } = await configFor(focus.cwd);
+    const environment = { ...configEnvironment };
     for (const [key, name] of [['PREFIX', '__yhwh_prefix='], ['PREFIX_FILE', '__yhwh_prefix_file=']]) {
       const record = runtime.find(value => value.startsWith(name));
       if (record === undefined) continue;
@@ -528,6 +546,30 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       else delete environment[key];
     }
     return environment;
+  }
+
+  async function applyEnvironmentChange({ name, setting }, focus, context) {
+    if (!focus.terminalId) return;
+    const file = path.parse(terminalShell({ ...process.env, ...context.env })).name.toLowerCase();
+    let changes;
+    if (name === 'PREFIXES') {
+      const saved = await environmentMode.readConfig();
+      const result = await environmentMode.project(context.env, setting, saved.PATH);
+      changes = Object.fromEntries(Object.entries(result).filter(([key, value]) => value !== context.env[key]));
+      if (/bash/.test(file)) {
+        // Root's helpers keep the prefix profile's refresh state in sync.
+        const fallback = Object.entries(changes).map(([key, value]) => environmentMode.command(key, value ?? null, file)).join('; ');
+        if (fallback) {
+          const pathUpdate = saved.PATH ? '; ' + environmentMode.command('PATH', result.PATH, file) : '';
+          sendTerminal({ type: 'run', id: focus.terminalId, source: `if declare -F refresh_prefixes >/dev/null; then refresh_prefixes${pathUpdate}; else ${fallback}; fi` });
+        }
+        return;
+      }
+    } else if (name === 'PATH') {
+      changes = { PATH: environmentMode.listValue(setting.rows) };
+    } else changes = { [name]: setting };
+    const source = Object.entries(changes).map(([key, value]) => environmentMode.command(key, value ?? null, file)).join('; ');
+    if (source) sendTerminal({ type: 'run', id: focus.terminalId, source });
   }
 
   async function shellPrefix(focus, action) {
@@ -543,7 +585,8 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
     const config = await configFor(focus.cwd);
     const runtime = await shellState(focus);
     const live = runtime.length >= 6;
-    const records = runtime.slice(6);
+    const endOfRecords = runtime.indexOf('__yhwh_env=1', 6);
+    const records = runtime.slice(6, endOfRecords < 0 ? undefined : endOfRecords);
     if (action === 'cdpath') {
       const variable = '__yhwh_cdpath=';
       const current = records.find(record => record.startsWith(variable));
@@ -739,14 +782,31 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       for (const terminalId of terminals.keys()) sendTerminal({ type: 'anchor', id: terminalId });
       return prefixes;
     });
+    handle('environment:get', async id => {
+      const focus = focuses.get(id);
+      const [context, prefixes] = await Promise.all([environmentState(focus), prefixEnvironment(focus)]);
+      return environmentMode.load(context, prefixes);
+    });
+    handle('environment:save', async (id, request) => {
+      const focus = focuses.get(id);
+      const [context, prefixes] = await Promise.all([environmentState(focus), prefixEnvironment(focus)]);
+      const changed = await environmentMode.save(request, context, prefixes, source => expandEnteredPath(focus, source));
+      configCache.clear();
+      const updates = await Promise.allSettled([...focuses.values()].map(async tab => {
+        if (!tab.terminalId) return;
+        await applyEnvironmentChange(changed, tab, tab === focus ? context : await environmentState(tab));
+      }));
+      const failed = updates.find(update => update.status === 'rejected');
+      const refreshedPrefixes = await prefixEnvironment(focus);
+      return {
+        ...await environmentMode.load(context, refreshedPrefixes),
+        warning: failed ? `Saved to startup. An open shell could not update: ${failed.reason.message}` : '',
+      };
+    });
     handle('focus:close', closeFocus);
     handle('terminal:open', async (id, terminalId, glass) => {
       const focus = focuses.get(id); if (!focus) throw new Error('Closed tab.');
       await startTerminal(focus, terminalId, { glass: typeof glass === 'boolean' ? glass : undefined });
-    });
-    handle('eternal:open', async (id, terminalId, prompt) => {
-      const focus = focuses.get(id); if (!focus) throw new Error('Closed tab.');
-      return startTerminal(focus, terminalId, { eternal: true, prompt });
     });
     handle('terminal:external', async id => {
       if (!systemTerminals) throw new Error('Opening a tab shell in the system terminal requires Linux or macOS.');
@@ -761,12 +821,23 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       forgetTerminal(terminalId, focuses.get(id));
       sendTerminal({ type: 'close', id: terminalId });
     });
-    handle('shell:prefix', (id, action, request) => {
+    handle('shell:prefix', async (id, action, request) => {
       const focus = focuses.get(id);
       if (action === 'image-warning' && focus) return imageContext(focus).then(context => prefixWarning(context, context.raw));
       if (action === 'repair-image-prefix') return repairPrefix(focus, request);
-      if (action === 'manuals' && focus) return listManuals();
-      if (action === 'read-manual' && focus) return readManual(request);
+      if (action === 'manuals' && focus) {
+        const global = request?.global !== false;
+        const { pages, roots } = await manualCatalog({ ...await environmentState(focus), global });
+        focus.manuals ??= new Map();
+        focus.manuals.set(global, { roots, pages: new Map(pages.map(page => [page.file, page])) });
+        return pages.map(({ name, section, file }) => ({ name, section, file }));
+      }
+      if (action === 'read-manual' && focus) {
+        const catalog = focus.manuals?.get(request?.global !== false);
+        const page = catalog?.pages.get(request?.file);
+        if (!page) throw new Error('That manual is unavailable. Reopen man to refresh the index.');
+        return readManual(page, { ...await environmentState(focus), roots: request?.nameOnly === true ? catalog.roots : undefined });
+      }
       if (action === 'definitions-prefix' && focus) return readDefinitionPrefix();
       if (action === 'set-definitions-prefix' && focus) return saveDefinitionPrefix(request);
       if ((action === 'write-rc-alias' || action === 'write-alias') && focus) {
@@ -851,7 +922,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       return grepJobs.start(request.id, id, signal => grep.search({ cwd, worldRoot, worldName }, request, signal, progress));
     });
     handle('grep:cancel', grepJobs.cancel);
-    handle('chat', () => { throw new Error('Choose Eternal from the terminal pane menu to start a conversation.'); });
+    handle('chat', () => { throw new Error('Open tty to run your preferred shell command.'); });
     handle('file:info', async (filename, thumbnail) => {
       const logical = path.resolve(filename);
       const target = await fs.realpath(await sourcePath(logical));
@@ -944,7 +1015,7 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       const directories = [path.join(root, 'plugins', 'hello-world')];
       if (desktop) directories.push(path.join(root, 'plugins', 'highlight-mode'));
       if (desktop || three) {
-        for (const name of ['workspace-commands', 'definitions', 'man']) directories.push(path.join(root, 'plugins', name));
+        for (const name of ['workspace-commands', 'definitions']) directories.push(path.join(root, 'plugins', name));
       }
       let extra = [];
       try { extra = JSON.parse(configuration || '[]'); } catch { throw new Error(ui("plugins-must-be-a-json-array-of-plugin-directori")); }

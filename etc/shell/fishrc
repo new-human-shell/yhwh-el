@@ -1,4 +1,7 @@
 fish_add_path --path --append "$YHWH_USER_PREFIX/bin"
+if set -q __yhwh_environment_path
+    set -gx PATH (string split : -- "$__yhwh_environment_path")
+end
 set -q PREFIX; or set -gx PREFIX "$HOME/.global"
 
 function __yhwh_fish_glass_prompt
@@ -37,6 +40,8 @@ function __yhwh_fish_prompt --on-event fish_prompt
             for name in (functions --names)
                 printf 'function=%s\0' "$name"
             end
+            printf '%s\0' '__yhwh_env=1'
+            /usr/bin/env -0
         end >"$pending"; and command mv -f -- "$pending" "$state"
     end
     set -l url (string escape --style=url -- "$PWD" | string replace -ai '%2f' '/')

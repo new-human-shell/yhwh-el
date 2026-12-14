@@ -26,6 +26,7 @@ Usage: yhwh-el [path] [--theme genesis|exodus|nietzsche|dawkins]
   avatar get <user|root>         Print the current profile picture path
   avatar set <user|root> <path>  Copy a new picture into the profile
   avatar reset <user|root>       Restore the default picture
+  --db                           Open the Root repository debugger
   --settings=profiles            Open profile picture settings
   --external-terminal            Open a system terminal for the current tab
   ps                             List open windows and tabs

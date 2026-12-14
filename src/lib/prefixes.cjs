@@ -3,6 +3,8 @@ const { realpathSync } = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { root: checkout } = require('./paths.cjs');
+const { changeShellFile } = require('./shell-file.cjs');
+const disabled = '# yhwh-disabled-prefix ';
 
 function rootPrefix(env) {
   const home = env.HOME || os.homedir();
@@ -34,10 +36,37 @@ function profile(env) {
   return path.resolve(env.PREFIX_FILE || path.join(env.HOME || os.homedir(), '.config/root/prefixes'));
 }
 
+function parseRows(source) {
+  return source.split(/\r?\n/).flatMap(line => {
+    if (line.startsWith(disabled)) return [{ directory: valid(line.slice(disabled.length)), enabled: false }];
+    return line && !line.startsWith('#') ? [{ directory: valid(line), enabled: true }] : [];
+  });
+}
+
+async function prefixRows(env = process.env) {
+  const filename = profile(env);
+  const source = await fs.readFile(filename, 'utf8').catch(error => { if (error.code !== 'ENOENT') throw error; return null; });
+  const rows = source === null ? (await listPrefixes(env)).map(directory => ({ directory, enabled: true })) : parseRows(source);
+  return { source, rows };
+}
+
+async function changePrefixRows(env, change) {
+  const filename = profile(env);
+  const current = await prefixRows(env);
+  let rows;
+  await changeShellFile(filename, source => {
+    if ((source ?? null) !== current.source) throw new Error('The prefix profile changed. Reload it and try again.');
+    rows = change(current);
+    const comments = source?.split(/\r?\n/).filter(line => line.startsWith('#') && !line.startsWith(disabled)) || [];
+    return [...comments, ...rows.map(row => (row.enabled ? '' : disabled) + valid(row.directory)), ''].join('\n');
+  }, { createParent: true });
+  return rows;
+}
+
 async function listPrefixes(env = process.env) {
   try {
     const text = await fs.readFile(profile(env), 'utf8');
-    return [...new Set(text.split('\n').filter(line => line && !line.startsWith('#')).map(valid))];
+    return [...new Set(parseRows(text).filter(row => row.enabled).map(row => row.directory))];
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
     if (env.PREFIXES !== undefined) return [...new Set(env.PREFIXES.split(':').filter(Boolean).map(valid))];
@@ -57,33 +86,12 @@ async function setPrefix(directory, enabled, env = process.env) {
       }
     }
   }
-  const filename = profile(env);
-  await fs.mkdir(path.dirname(filename), { recursive: true });
-  let lock;
-  try {
-    lock = await fs.open(`${filename}.lock`, 'wx', 0o600);
-    const existing = await listPrefixes(env);
-    const next = enabled ? [...new Set([...existing, target])] : existing.filter(entry => entry !== target);
-    const temporary = await fs.mkdtemp(path.join(path.dirname(filename), '.prefixes-'));
-    try {
-      const contents = await fs.readFile(filename, 'utf8').catch(error => {
-        if (error.code !== 'ENOENT') throw error;
-        return '';
-      });
-      const comments = contents.split('\n').filter(line => line.startsWith('#'));
-      const draft = path.join(temporary, 'prefixes');
-      await fs.writeFile(draft, [...comments, ...next, ''].join('\n'), { mode: 0o600 });
-      await fs.rename(draft, filename);
-    } finally {
-      await fs.rm(temporary, { recursive: true, force: true });
-    }
-    return next;
-  } finally {
-    if (lock) {
-      await lock.close();
-      await fs.unlink(`${filename}.lock`);
-    }
-  }
+  const rows = await changePrefixRows(env, ({ rows }) => {
+    const existing = rows.find(row => row.directory === target);
+    if (!existing && enabled) return [...rows, { directory: target, enabled: true }];
+    return rows.map(row => row.directory === target ? { ...row, enabled } : row);
+  });
+  return rows.filter(row => row.enabled).map(row => row.directory);
 }
 
-module.exports = { listPrefixes, setPrefix };
+module.exports = { listPrefixes, setPrefix, prefixRows, changePrefixRows };

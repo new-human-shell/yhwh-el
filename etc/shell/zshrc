@@ -16,6 +16,14 @@ if [[ -f "$YHWH_PREFIX_SHELL" ]]; then
     eval "$("${YHWH_NODE:-node}" "$YHWH_PREFIX_SHELL" --zsh)"
 fi
 
+__yhwh_environment_values() {
+    local __yhwh_environment_name
+    for __yhwh_environment_name in "${(@k)parameters}"; do
+        [[ $parameters[$__yhwh_environment_name] == *export* ]] || continue
+        printf '%s=%s\0' "$__yhwh_environment_name" "${(P)__yhwh_environment_name}"
+    done
+}
+
 __yhwh_command_names() {
     local name
     for name in "${(@k)aliases}"; do printf 'alias=%s\0' "$name"; done

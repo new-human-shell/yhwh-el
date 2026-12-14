@@ -33,9 +33,6 @@ sl() {
 `);
     const rootBashrc = path.join(home, 'root-bashrc');
     await fs.writeFile(rootBashrc, '');
-    const manuals = path.join(home, '.global', 'etc', 'man', 'man1');
-    await fs.mkdir(manuals, { recursive: true });
-    await fs.writeFile(path.join(manuals, 'manual-fixture.1'), '.TH MANUAL-FIXTURE 1\n.SH NAME\nmanual-fixture \\- Local manual fixture\n');
     await Promise.all(Array.from({ length: 80 }, (_, index) => fs.writeFile(path.join(life, `page-${String(index).padStart(2, '0')}.txt`), 'fixture\n')));
     const note = path.join(place, 'command-fixture.txt');
     await fs.writeFile(note, 'contents stay in the editor\n');
@@ -49,12 +46,9 @@ sl() {
     const page = await app.firstWindow();
     page.setDefaultTimeout(10000);
     await page.waitForFunction(() => window.YHWH?.nameWorkspaceAction && window.YHWH.definitionFiles);
-    const device = page.getByRole('button', { name: '/dev', exact: true });
-    await device.waitFor();
-    assert.match(await device.evaluate(button => getComputedStyle(button).fontFamily), /monospace/);
     const run = name => page.evaluate(name => window.YHWH.run(name), name);
     const command = page.getByRole('combobox', { name: 'Workspace command' });
-    const glass = page.locator('#terminal-glass');
+    const fullscreenShell = page.locator('#workspace[data-shell-fullscreen] #terminal-panel');
     const openPalette = async source => { await run('slash-commands'); await command.fill(source); };
     const output = page.getByRole('region', { name: 'Standard output' });
     const dock = page.locator('#documents .workspace-command-surface[data-docked]');
@@ -65,17 +59,18 @@ sl() {
     assert.match(await welcome.innerText(), welcomeText);
     await artwork.waitFor();
     await run('workspace-shell');
-    await glass.waitFor();
+    await fullscreenShell.waitFor();
+    await welcome.waitFor({ state: 'hidden' });
     await page.keyboard.press('Control+g');
-    await glass.waitFor({ state: 'hidden' });
-    await welcome.waitFor({ state: 'hidden', timeout: 2000 });
+    await fullscreenShell.waitFor({ state: 'hidden' });
+    await welcome.waitFor();
     await artwork.waitFor();
 
     await run('new-tab');
     await welcome.waitFor();
     assert.match(await welcome.innerText(), welcomeText);
     await run('previous-tab');
-    assert.equal(await welcome.isVisible(), false);
+    await welcome.waitFor();
     await artwork.waitFor();
     await run('close-tab');
     await run('reopen-tab');
@@ -90,8 +85,7 @@ sl() {
     assert.equal(await page.locator('.ribbon [data-command="palette"]').count(), 0);
     assert.equal(await topLibrary.evaluate(button => button === button.parentElement.lastElementChild
       && Math.abs(button.parentElement.getBoundingClientRect().right - button.getBoundingClientRect().right - 8) < 1), true);
-    assert.equal(await topLibrary.evaluate(button => getComputedStyle(button).fontFamily
-      === getComputedStyle(button.parentElement.querySelector('.tab-namespace')).fontFamily), true);
+    assert.equal(await page.locator('.tab-strip').getByText('/bin', { exact: true }).count(), 0);
     const footer = page.locator('.statusbar');
     for (const [label, position] of [['/home', .28], ['~/.global', .5], ['/mnt', .75]]) {
       const button = footer.getByRole('button', { name: label, exact: true });
@@ -241,19 +235,19 @@ sl() {
     assert.match(await fs.readFile(executable, 'utf8'), /#!\/usr\/bin\/env bash\necho hello/);
     assert.match(await fs.readFile(path.join(installed, 'lib/python/pipe_hello.py'), 'utf8'), /message = "hello"/);
     assert.match(await fs.readFile(path.join(installed, 'etc/pipe-demo.conf'), 'utf8'), /theme=quiet/);
-    assert.equal(await page.locator('.ribbon [data-command="workspace-shell"]').textContent(), 'sh');
-    assert.equal(await page.locator('.ribbon [data-command="toggle-files"]').textContent(), 'ls');
-    const rail = page.getByRole('navigation', { name: 'Tools', exact: true });
+    assert.equal(await page.locator('.ribbon [data-command="tty"]').textContent(), 'tty');
+    assert.equal(await page.locator('.ribbon [data-command="ls"]').textContent(), 'ls');
+    const rail = page.getByRole('navigation', { name: 'Workspace modes', exact: true });
     assert.equal(await rail.locator(':is([data-command="margins"], [data-command="inbox"], [data-command="focus-document"])').count(), 0);
     assert.equal(await titlebar.locator('#var-button').count(), 1);
     const typeSize = button => button.evaluate(element => getComputedStyle(element).fontSize);
-    const sh = rail.getByRole('button', { name: 'Open workspace shell', exact: true });
-    assert.equal(await typeSize(sh), await typeSize(rail.locator('[data-command="toggle-files"]')));
+    const sh = rail.getByRole('button', { name: 'tty', exact: true });
+    assert.equal(await typeSize(sh), await typeSize(rail.locator('[data-command="ls"]')));
     await sh.click();
-    await glass.waitFor();
-    assert.equal(await page.locator('#terminal-panel').isVisible(), false);
-    await sh.click();
-    await glass.waitFor({ state: 'hidden' });
+    await fullscreenShell.waitFor();
+    assert.equal(await page.locator('#files').isVisible(), false);
+    await rail.getByRole('button', { name: 'ls', exact: true }).click();
+    await fullscreenShell.waitFor({ state: 'hidden' });
     await openPalette('');
     await dock.waitFor();
     assert.equal(await dock.locator('.workspace-command-prompt').isVisible(), false);
@@ -261,32 +255,27 @@ sl() {
     assert.equal(await command.evaluate(element => getComputedStyle(element).getPropertyValue('caret-shape')), 'block');
     assert.equal(await command.getAttribute('placeholder'), null);
     assert.equal(await dock.getByRole('button', { name: 'Close shell prompt' }).count(), 0);
+    await welcome.waitFor({ state: 'hidden' });
     await command.press('Escape');
+    await welcome.waitFor();
+    await rail.getByRole('button', { name: 'ed', exact: true }).click();
+    assert.match(await welcome.innerText(), welcomeText);
+    await rail.getByRole('button', { name: 'ls', exact: true }).click();
+    await openPalette('');
+    await dock.waitFor();
+    await page.evaluate(async () => {
+      await window.yhwh.call('settings:save', { genesis_background: 'cuneiform' }, '/');
+      await window.YHWH.refresh();
+    });
+    await dock.waitFor({ state: 'hidden' });
+    await welcome.waitFor();
+    await page.evaluate(async () => {
+      await window.yhwh.call('settings:save', { genesis_background: 'wadi-el-hol' }, '/');
+      await window.YHWH.refresh();
+    });
 
-    await rail.getByRole('button', { name: 'Manuals' }).click();
-    const manualDialog = page.getByRole('dialog', { name: 'Manuals' });
-    const manualSearch = manualDialog.getByRole('combobox', { name: 'Search manuals' });
-    await manualSearch.fill('named directories');
-    await manualSearch.press('Enter');
-    await manualDialog.getByText('Type c followed by a place name', { exact: false }).waitFor();
-    await manualDialog.getByRole('button', { name: 'Results' }).click();
-    await manualSearch.fill('/dev/llm');
-    await manualSearch.press('Enter');
-    await manualDialog.getByText('Scholars believe the name arose from a defective spelling of אל עלם.', { exact: false }).waitFor();
-    await manualDialog.getByRole('button', { name: 'Results' }).click();
-    await manualSearch.fill('manual-fixture');
-    const localManual = manualDialog.getByRole('option', { name: /manual-fixture\(1\).*~\/\.global\/etc\/man/ });
-    await localManual.waitFor();
-    await localManual.click();
-    await manualDialog.getByText('Local manual fixture', { exact: false }).waitFor();
-    await manualDialog.getByRole('button', { name: 'Close manuals' }).click();
-    await openPalette('man /dev/llm');
-    await command.press('Enter');
-    await manualDialog.getByText('Scholars believe the name arose from a defective spelling of אל עלם.', { exact: false }).waitFor();
-    await manualDialog.getByRole('button', { name: 'Close manuals' }).click();
-
-    const cd = page.locator('.ribbon').getByRole('button', { name: 'Change directory' });
-    assert.equal(await cd.evaluate(button => button.previousElementSibling.dataset.command), 'toggle-files');
+    const cd = page.locator('.ribbon').getByRole('button', { name: 'cd', exact: true });
+    assert.equal(await cd.evaluate(button => button.previousElementSibling.dataset.command), 'ls');
     await page.evaluate(() => window.YHWH.run('focus-document'));
     await openPalette('clear');
     await command.press('Enter');
@@ -319,7 +308,7 @@ sl() {
     assert.equal(await parent.textContent(), '..');
     assert.equal(await page.locator('#files').getByRole('button', { name: 'Expand file manager', exact: true }).textContent(), '-l');
     assert.ok(Math.abs(await centerY(parent) - await centerY(cd)) < 1);
-    assert.ok(Math.abs(await centerY(hidden) - await centerY(rail.locator('[data-command="toggle-files"]'))) < 1);
+    assert.ok(Math.abs(await centerY(hidden) - await centerY(rail.locator('[data-command="ls"]'))) < 1);
     assert.equal(await page.locator('#files :is(#files-cwd, [data-command="directory-actions"])').count(), 0);
     assert.equal(await page.locator('#location-form').isVisible(), false);
     assert.equal(await page.getByRole('navigation', { name: 'File transfers' }).count(), 0);
@@ -327,45 +316,34 @@ sl() {
     assert.equal(await fileList.getByRole('option', { name: '..', exact: true }).count(), 0);
     assert.deepEqual(await page.locator('#files .file-parent-row button:not([hidden])').allTextContents(), ['一', '十', '..', '～', '＠', '/']);
     assert.deepEqual(await page.locator('#files .directory-footer button').allTextContents(), ['Set @']);
-    const view = page.getByRole('combobox', { name: 'Files view' });
-    assert.equal(await view.evaluate(control => {
-      const list = document.querySelector('#file-list');
-      const styles = getComputedStyle(control);
-      return control.getBoundingClientRect().top >= list.getBoundingClientRect().bottom
-        && styles.borderTopWidth === '0px' && styles.fontFamily.includes('monospace')
-        && control.previousElementSibling.textContent === '|';
-    }), true);
-    const source = page.getByRole('combobox', { name: 'Files source' });
-    const filter = page.getByRole('textbox', { name: 'Filter paths' });
-    const layout = page.getByRole('combobox', { name: 'Files view' });
-    const findRows = page.getByRole('listbox', { name: 'Find results' });
-    assert.equal(await source.inputValue(), 'ls');
-    assert.equal(await filter.inputValue(), '');
-    assert.equal(await source.evaluate(control => getComputedStyle(control).borderWidth), '0px');
-    await source.selectOption('find');
-    await fileList.getByRole('option', { name: /plain-project/ }).waitFor();
+    assert.equal(await page.locator('#files .file-filter').count(), 0);
+    await run('files-view-icons');
+    assert.equal(await fileList.getAttribute('data-view'), 'icons');
+    await run('files-view-list');
+    assert.equal(await fileList.getAttribute('data-view'), 'list');
+
+    // Bookmarks saved by the old Files footer can still be opened and saved.
     const regex = '^\\./plain-project/[^/]+\\.view$';
-    await filter.fill(regex);
-    assert.equal(await findRows.count(), 0);
-    await filter.press('Enter');
+    await page.evaluate(({ cwd, regex }) => localStorage.setItem('yhwh:files-views:v1',
+      JSON.stringify([{ name: 'Previous view', cwd, regex, view: 'icons' }])), { cwd: working, regex });
+    await page.evaluate(() => { void window.YHWH.run('open-saved-files-view'); });
+    await page.getByRole('button', { name: /^Previous view/ }).click();
+    const findRows = page.getByRole('listbox', { name: 'Find results' });
     await findRows.getByRole('option', { name: /plain-project\/first\.view/ }).waitFor();
     assert.equal(await findRows.getByRole('option').count(), 1);
-    await layout.selectOption('icons');
+    assert.equal(await findRows.getAttribute('data-view'), 'icons');
     await page.evaluate(() => { void window.YHWH.run('save-files-view'); });
     await page.getByLabel('View name').fill('View files');
     await page.locator('#dialog').getByRole('button', { name: 'Save', exact: true }).click();
     await page.getByText('Saved Files view “View files”.', { exact: true }).waitFor();
+    await run('close-tab');
     await fs.writeFile(path.join(working, 'plain-project', 'fresh.view'), 'Added after saving the bookmark.');
     await page.evaluate(() => { void window.YHWH.run('open-saved-files-view'); });
     await page.getByRole('button', { name: /^View files/ }).click();
     await findRows.getByRole('option', { name: /plain-project\/fresh\.view/ }).waitFor();
     assert.equal(await findRows.getByRole('option').count(), 2);
     assert.equal(await findRows.getAttribute('data-view'), 'icons');
-    assert.equal(await filter.inputValue(), regex);
-    await page.evaluate(() => window.YHWH.run('close-tab'));
-    await source.selectOption('ls');
-    await layout.selectOption('list');
-    assert.equal(await filter.inputValue(), '');
+    await run('close-tab');
     assert.equal(await findRows.count(), 0);
     const height = await fileList.evaluate(list => list.clientHeight);
     await fileList.click({ button: 'right', position: { x: 12, y: height - 12 } });
@@ -376,9 +354,12 @@ sl() {
     await page.locator('#files').waitFor({ state: 'hidden' });
     assert.equal(await transfers.isVisible(), false);
     await cd.click();
-    assert.equal(await command.inputValue(), 'c ');
+    const directoryMode = page.locator('#cd-mode:not([hidden])');
+    await directoryMode.getByRole('button', { name: 'plain-project', exact: true }).waitFor();
+    await rail.getByRole('button', { name: 'ls', exact: true }).click();
+    await directoryMode.waitFor({ state: 'hidden' });
     await page.waitForFunction(async value => (await window.yhwh.call('shell:prefix', window.YHWH.active().id, 'cdpath')).includes(value), cdpath);
-    await command.fill('c from-cd');
+    await openPalette('c from-cd');
     assert.equal(await dock.getByRole('option').count(), 0);
     await command.press('Enter');
     await page.waitForFunction(directory => window.YHWH.active().cwd === directory, reached);
@@ -427,7 +408,7 @@ sl() {
       return Array.from({ length: buffer.length }, (_, index) => buffer.getLine(index)?.translateToString(true)).includes('NAMED_CWD:' + life);
     }, life);
 
-    await command.fill('cd');
+    await command.fill('cd --');
     await command.press('Enter');
     await page.waitForFunction(({ home, working }) => window.YHWH.active().cwd === home && window.YHWH.active().anchor === working, { home, working });
     await output.waitFor({ state: 'hidden' });
@@ -588,7 +569,7 @@ sl() {
     await dropdown.waitFor({ state: 'hidden' });
     assert.equal(await page.evaluate(() => window.YHWH.active().file.name), 'command-fixture.txt');
     await sh.click();
-    await glass.waitFor();
+    await fullscreenShell.waitFor();
     assert.equal(await page.evaluate(() => window.YHWH.active().file.name), 'command-fixture.txt');
     console.log(`✓ ${interfaceName}: app actions, c completion and shell cwd, paging, /find defaults, @ places, aliases, and streaming output`);
   } finally {

@@ -44,13 +44,13 @@ The reload returns to the active file on disk or its directory.
 | Commands | Ctrl+P, Ctrl+Shift+P |
 | Settings / help | Ctrl+, / F1 |
 
-Ctrl+Shift+T reopens a closed app tab. Ctrl+Shift+PageUp/PageDown move it. Drag a tab over either half of a neighbor to insert it before or after that neighbor. The highlight marks the exact gap, and holding the pointer near an edge scrolls a crowded strip. Press Escape or release outside the strip to cancel. Middle-click closes a tab. Closing the final tab returns to the welcome screen after checking unsaved edits. Escape restores an expanded pane when no drag is active. A focused shell or Eternal session receives modified arrows and Ctrl+H/J/K/L as terminal input.
+Ctrl+Shift+T reopens a closed app tab. Ctrl+Shift+PageUp/PageDown move it. Drag a tab over either half of a neighbor to insert it before or after that neighbor. The highlight marks the exact gap, and holding the pointer near an edge scrolls a crowded strip. Press Escape or release outside the strip to cancel. Middle-click closes a tab. Closing the final tab returns to the welcome screen after checking unsaved edits. Escape restores an expanded pane when no drag is active. A focused terminal receives modified arrows and Ctrl+H/J/K/L as terminal input.
 
 Open **alias** in the title bar to search bindings by command, key combination, or pane. **/lib** next to the tabs also searches by key combination. Open **etc → alias** or press **F12** to add, disable, or restore shortcuts. Edits use `# yhwh-key` directives in `~/.rc`, which links to `~/.global/etc/rc`. Unix tools can also manage bindings through prefix files and `yhwh keys list`. [Keyboard system and prefix configuration](../../doc/keys.md)
 
-Open **lost+found → logos** to list shell aliases, functions, and executables in `$PREFIX/bin` (default `~/.global/bin`). Choose a command to fill the prompt, then press **Run**. The footer’s **~/.global** shortcut opens the shared directory in Files.
+Run **logos** from the command palette to list shell aliases, functions, and executables in `$PREFIX/bin` (default `~/.global/bin`). Choose a command to fill the prompt, then press **Run**. The footer’s **~/.global** shortcut opens the shared directory in Files.
 
-Click a file to open it. Click a folder to select and unfold it. Press Enter or click it again to enter it, even after a pause. Use `..` to open the parent directory, or `一` and `十` to retrace the current tab’s visits. The Files toolbar switches between icons and the list. Paths use `~` for home. The `＠` button returns to the tab’s working bookmark, initially its opening directory. **Copy Full Path** and **Copy Relative Path** are in the context menu. Files also supports arrow keys, type-to-select, filtering, Ctrl/Shift selection, Ctrl+A, copy/cut/paste, new directories, F2 rename, desktop Trash, and Ctrl+Shift+H to show hidden files. Drag the divider to resize the pane.
+Click **ed** to read and edit files with a single click in the **ls** pane. Double-click folders in the pane to enter them, or use their chevrons to unfold them. Click **cd** to navigate in a full-window browser with single-click folders. Ctrl+1, Ctrl+2, and Ctrl+3 select Icons, List, and Details. Use `..` to open the parent directory, or `一` and `十` to retrace the current tab’s visits. Paths use `~` for home. The `＠` button returns to the tab’s working bookmark, initially its opening directory. **Copy Full Path** and **Copy Relative Path** are in the context menu. Files also supports arrow keys, type-to-select, Ctrl/Shift selection, Ctrl+A, copy/cut/paste, new directories, F2 rename, desktop Trash, and Ctrl+Shift+H to show hidden files. Drag the divider to resize the pane.
 
 Press Ctrl+L in Files to enter a path such as `$PWD/include` or `"$(pwd)/My Notes"`. Shell expressions entered there expand in the configured shell from the tab’s working directory.
 
@@ -58,13 +58,15 @@ Drag files, folders or a selection onto a folder, `..`, or blank space in the fi
 
 The terminal is an xterm.js terminal connected to a real node-pty shell. It starts even when hidden. A Bash/zsh/fish/PowerShell prompt hook reports the shell's directory; Linux also reads the shell process's actual cwd. The app preserves normal Bash/zsh startup files. File-manager navigation sends a quoted `cd` at the prompt. If a command is running, the most recent navigation waits for the next prompt. Shells without a supported hook have Linux cwd reporting but cannot accept queued file-manager navigation until a prompt hook is supplied. SSH sessions navigate their remote filesystem separately.
 
-Click **sh** or press **Ctrl+G** to toggle a large, transparent view of the selected built-in terminal in the workspace. The view follows **/dev/tty** or **/dev/llm** and uses the same session for input.
+Click **tty** to fill the work area with the current tab's terminal. Ctrl+G opens tty and returns to the previous mode. Run tools such as `codex` directly in this shell.
+
+**db** navigates Root repositories and runs their `make db` recipes. Switch tabs to keep several reviews open. **env** edits the shell environment, with ordered, switchable rows for PREFIXES and PATH. **man** browses the system's manual pages. Clear **Global** to see the manual paths under your home directory. Ctrl+P accepts the mode names.
 
 **Open external terminal** in Commands opens the tab's shell in the system terminal on Linux and macOS. Use `yhwh open el --external-terminal` from a desktop shortcut. Both shells update Files in the tab they belong to.
 
-Terminal and Eternal render images sent through Kitty’s direct graphics protocol, including the Codex image sidebar. The PTY uses `TERM=xterm-256color` and `TERM_PROGRAM=yhwh-kitty-graphics`.
+The terminal renders images sent through Kitty’s direct graphics protocol, including the Codex image sidebar. The PTY uses `TERM=xterm-256color` and `TERM_PROGRAM=yhwh-kitty-graphics`.
 
-Opening Terminal or Eternal in an empty tab gives the bottom terminal the full workspace height. Opening a document restores the split, and the terminal header can resize or collapse the pane.
+Opening the docked terminal in an empty tab gives the bottom terminal the full workspace height. Opening a document restores the split, and the terminal header can resize or collapse the pane.
 
 `yhwh open file` from an app shell targets that same tab through `YHWH_TAB`. In an unrelated shell it opens an app tab. Hiding the terminal keeps its process running; closing it through the command palette or closing its app tab terminates it. `exit` (including an alias such as `x`) disposes the shell and hides the panel immediately. Opening the terminal again starts a fresh usable shell. There are no terminal tabs; Ctrl+Tab and Ctrl+PageUp/Down switch app tabs even when the terminal has focus.
 
@@ -329,15 +331,8 @@ opens its app log, and provides an editor for `~/.rc`.
 
 Inbox uses a newest-first message list. Click a letter to read it, then return with **← Inbox**. Opening the list leaves unread letters unread. The Inbox and archived conversations open in the central reading area. **Focus document** returns to the preserved editor buffer.
 
-Choose **Talk to YHWH** on Welcome or **Eternal** in the terminal menu to
-start a session in the current directory. At an empty prompt, `?` shows
-the shortcuts and `/` opens `/name` and `/place`. Terminal, Initial,
-and Eternal share the same pane size.
-**Settings → llm** configures the backend agent, permissions, and reasoning.
-Codex, YOLO mode, and Maximum are the defaults. A regular account gets
-Genesis, effective UID 0 gets Exodus, and a sandbox gets Samuel. Linux
-root launches the shared desktop UI through `yhwh-gtk`. **Saved conversations**
-opens transcripts and drafts from the old app composer. See [Eternal](../../doc/presence.md#eternal).
+Run Codex and other agents from **tty**. **Saved conversations** opens
+transcripts and drafts from the earlier app composer.
 
 Discover a feature, reach a lifetime active-time or per-mode use milestone, or
 read enough received letters to earn new Inbox mail. Progress and read state

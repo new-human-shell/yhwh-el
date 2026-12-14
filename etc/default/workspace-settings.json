@@ -13,10 +13,11 @@
     "terminal": { "label": "Show terminal at startup", "description": "Open new tabs with the shell visible.", "type": "boolean" },
     "shell_first": { "label": "Focus shell at startup", "description": "Start typing in the shell when it opens with a new tab.", "type": "boolean" }
   },
-  "eternal": {
-    "backend_agent": { "label": "Backend agent", "description": "codex, claude, or a launcher on PATH or at an absolute path. Root YOLO uses Codex.", "type": "text" },
-    "backend_permissions": { "label": "Permissions", "description": "YOLO uses your account’s access. Restricted permissions bring up Samuel automatically.", "choices": { "workspace-write": "Workspace write (sandbox)", "yolo": "YOLO mode" } },
-    "backend_reasoning": { "label": "Reasoning", "description": "Reasoning effort for new /dev/llm sessions.", "choices": { "low": "Low", "medium": "Medium", "high": "High", "maximum": "Maximum" } }
+  "yhwh": {
+    "show_merch": { "label": "Merch", "description": "Show the shop and cups links.", "type": "boolean" },
+    "show_media": { "label": "Media player", "description": "Show and play YHWH songs.", "type": "boolean" },
+    "show_mail": { "label": "Mail", "description": "Show the inbox and allow new YHWH letters.", "type": "boolean" },
+    "show_house_reminder": { "label": "House reminder", "description": "Show the house setup shortcut.", "type": "boolean" }
   },
   "presence": {
     "inbox": { "label": "Inbox messages", "description": "Occasional letters while you work. No popups.", "type": "boolean" },

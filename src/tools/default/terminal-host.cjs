@@ -157,12 +157,16 @@ function start({ id, cwd, env = {}, program, terminal: native, allowExodus, glas
     if (!session.exodus?.hidesOutput()) programEvent(program, { type: 'data', id, data });
     if (program) return;
     liveOutput(session, data, promptMarker);
-    session.tail = (session.tail + data).slice(-32768);
+    if (!session.tail && !data.includes('\x1b')) return;
+    const input = session.tail + data;
+    // Keep only an incomplete OSC for the next chunk. Echoed input and
+    // ordinary output can otherwise rescan the same 32 KiB on every key.
+    session.tail = /\x1b(?:\][^\x07\x1b]*\x1b?)?$/.exec(input.slice(-32768))?.[0] || '';
     // OSC can end with BEL or ST. Never consume a second OSC as part of cwd
     // when the user's normal prompt uses the other terminator (e.g. VTE).
     const expression = /\x1b\]7;file:\/\/([^/\x07\x1b]*)(\/[^\x07\x1b]*)(?:\x07|\x1b\\)/g;
     let match, latest;
-    while ((match = expression.exec(session.tail))) {
+    while ((match = expression.exec(input))) {
       if (localHosts.has(match[1].toLowerCase())) latest = match[2];
     }
     if (latest) {
@@ -180,10 +184,9 @@ function start({ id, cwd, env = {}, program, terminal: native, allowExodus, glas
         } catch {}
       } else reportDirectory(session, latest);
     }
-    if (promptMarker.test(session.tail)) {
+    if (promptMarker.test(input)) {
       session.promptSeen = true;
       session.ready = true;
-      session.tail = '';
       session.requestedDirectory = null;
       session.exodus?.prompt();
       finishLiveCommand(session);

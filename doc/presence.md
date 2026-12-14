@@ -19,27 +19,15 @@
 - Obsidian's Navigator checkbox makes the full preview available in **YHWH emails**. Shaddai's workspace bar checkbox makes the letters its terminal inbox can deliver available in **All emails**.
 - The optional walk advances from real open/save/shell/world actions and persists; pausing stops progress. Hidden book and Sudocode paths remain usable without it.
 
-<a id="eternal"></a>
-## /dev/llm
+## Terminal
 
-Open the directory where you want the agent to work and choose **/dev/llm** in the terminal menu or command palette. Switching between **/dev/tty** and **/dev/llm** keeps the shell and agent running.
+Open **tty** in the directory where you want to work, then run your
+command-line agent. A tab keeps its terminal when you visit another
+workspace mode. Open the command prompt with Ctrl+/ and the shortcut
+editor with Ctrl+Shift+/. **Saved conversations** opens earlier app
+transcripts and drafts.
 
-Press `Ctrl+?` (`Ctrl+Shift+/`) to see the YHWH bindings and open the key editor. Open the slash menu with `Ctrl+/`, `/` at an empty prompt, or **Commands** in **/dev/llm**. `/name` builds a skill in the chosen agent's discovery directory and opens its `SKILL.md`. `/place` opens the ordinary directory and prefix creator. The agent supplies its own slash commands, sign-in, and history.
-
-**Settings → llm** and Unix prefix settings files control new sessions. The defaults are:
-
-```bash
-backend_agent=codex
-backend_permissions=yolo
-backend_reasoning=maximum
-```
-
-The permission choices are **Workspace write (sandbox)** and **YOLO mode**. YOLO uses the account’s OS permissions. A regular account gets Genesis. Effective UID 0 gets Exodus. The Linux root desktop launcher uses `yhwh-gtk`. Reduced permissions activate Samuel with Codex and its effective filesystem policy. Host confinement and existing read-only configuration retain their restrictions. The YHWH-ness slider previews available voices. **Use runtime default** follows the launch environment. Reasoning choices are `low`, `medium`, `high`, and `maximum`.
-
-Codex needs its CLI on PATH, or its executable set in `YHWH_CODEX`. Use `backend_agent=claude` to launch Claude Code as a regular user. Its executable can be set with `YHWH_CLAUDE`. Exodus uses Codex for root YOLO. Both agents receive the shared brief and the mode instructions from [`etc/chat/`](../etc/chat/). **Saved conversations** opens earlier app transcripts and drafts.
-
-For a custom YOLO backend, set `backend_agent` to an executable launcher on PATH or its absolute path. The launcher starts in the current directory in a PTY and can read `YHWH_BACKEND_PERMISSIONS`, `YHWH_BACKEND_REASONING`, `YHWH_MODE`, `YHWH_AGENT_INSTRUCTIONS`, and `YHWH_MODE_INSTRUCTIONS`. The last two variables contain paths to the character brief and the runtime persona. The launcher applies those settings to its backend.
-
-Android and iOS offer offline workspace help and local conversation history. **Desktop /dev/llm guide** shows how to start Codex on your computer. Use **Export or share current file** to hand off a saved file.
+Android and iOS offer offline workspace help and local conversation
+history. Use **Export or share current file** to hand off a saved file.
 
 - **Electronic Mail** opens a draft in the system mail app. Use **Settings → Advanced → Your email address** to address a desktop draft to yourself.

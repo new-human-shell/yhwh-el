@@ -1,7 +1,23 @@
 const assert = require('node:assert/strict');
 const { levelAt } = require('../lib/levels.cjs');
 
-module.exports = async function checkLevels(page, screenshot) {
+module.exports = async function (page, screenshot) {
+  // The Exodus authorization flow has its own fixture. Keep this layout
+  // and typography test independent of the host's sudo availability.
+  const prompt = await page.evaluateHandle(() => {
+    const original = window.YHWH.requestWorkspacePassword;
+    delete window.YHWH.requestWorkspacePassword;
+    return original;
+  });
+  try {
+    await checkLevels(page, screenshot);
+  } finally {
+    await prompt.evaluate(original => { window.YHWH.requestWorkspacePassword = original; });
+    await prompt.dispose();
+  }
+};
+
+async function checkLevels(page, screenshot) {
   const run = command => page.evaluate(command => window.YHWH.run(command), command);
   const level = id => page.waitForFunction(id => document.body.dataset.level === id, id);
   const welcome = page.locator('.document-content:visible .welcome');
@@ -18,7 +34,7 @@ module.exports = async function checkLevels(page, screenshot) {
     const selectors = [
       '.titlebar .brand', '.titlebar .ld-mark', '.window-title', '#energy-button',
       '#mode-name', '#energy', '#mode-song', '#upgrade-button', '#var-button',
-      '#files', '#file-filter', '.document-toolbar', '.document-toolbar > div', '#documents',
+      '#files', '#file-list', '.document-toolbar', '.document-toolbar > div', '#documents',
       '.document-content:not([hidden]) .welcome .logo-signature', '.document-content:not([hidden]) .welcome h1',
       '.document-content:not([hidden]) .welcome-intro', '.document-content:not([hidden]) .welcome-actions',
       '.document-content:not([hidden]) .level-copy', '#divine-footnote',
@@ -195,8 +211,8 @@ module.exports = async function checkLevels(page, screenshot) {
   assert.equal(await welcome.locator('pre').count(), 0);
   await checkAbout(['God is a four letter word.']);
   assert.doesNotMatch(await slider.getAttribute('aria-valuetext'), /Free/i);
-  assert.equal(await logo.locator('.edition-mark .ld-mark').isVisible(), true);
-  assert.equal(await logo.locator('.separate-mark').isVisible(), true);
+  await logo.locator('.edition-mark .ld-mark').waitFor();
+  await logo.locator('.separate-mark').waitFor();
   assert.deepEqual(await paleo.boundingBox(), originalPaleo);
   await checkPitch('Mo');
   assert.equal(await upgrade.innerText(), '曰');
@@ -233,7 +249,6 @@ module.exports = async function checkLevels(page, screenshot) {
   assert.match(await welcome.innerText(), /Welcome to We\.[\s\S]*Welcome to 山三[\s\S]*Hey Josh/i);
   assert.doesNotMatch(await welcome.innerText(), /YHWH level/i);
   assert.deepEqual(await welcome.locator('pre').allTextContents(), [levelAt(140).poem]);
-  assert.equal(await page.locator('#file-filter').inputValue(), '');
   assert.equal(await slider.getAttribute('max'), '4');
   const poemStyles = await welcome.locator('pre code').evaluateAll(async blocks => {
     const font = `16px ${getComputedStyle(blocks[0]).fontFamily}`;
@@ -272,6 +287,7 @@ module.exports = async function checkLevels(page, screenshot) {
   }, oldTheme);
   await slider.press('ArrowLeft');
   await level('exodus');
+  await page.waitForFunction(() => window.YHWH.active().config.values.mode === 'exodus');
   await slider.press('ArrowLeft');
   await level('genesis');
   assert.equal(await slider.inputValue(), '2');
@@ -293,4 +309,4 @@ module.exports = async function checkLevels(page, screenshot) {
   await dialog.getByRole('button', { name: 'Close dialog' }).click();
 
   await openUpgrade(); await steal.click(); await level('yue');
-};
+}

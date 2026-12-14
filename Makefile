@@ -25,6 +25,9 @@ test-ui: build
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/markdown-images-ui.cjs
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/ui.cjs src/yhwh-default/test/window-close-ui.cjs src/yhwh-default/test/keys-ui.cjs src/yhwh-default/test/desktop-tabs-ui.cjs src/yhwh-default/test/initial-ui.cjs src/yhwh-default/test/big-shell-ui.cjs src/yhwh-default/test/workspace-command-ui.cjs
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/interface-history-ui.cjs src/yhwh-default/test/workspace-preview-ui.cjs src/yhwh-default/test/workspace-pager-ui.cjs src/yhwh-default/test/exodus-auth-ui.cjs
+	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/db-ui.cjs src/yhwh-default/test/db-website-ui.cjs
+	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/ask-ui.cjs
+	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/man-mode-ui.cjs src/yhwh-default/test/environment-ui.cjs
 
 check: test test-ui
 
@@ -48,3 +51,10 @@ wheel:
 
 nix-shell:
 	nix-shell src/yhwh-default/shell.nix
+
+.PHONY: db db-open
+db:
+	@printf '%s\n' '{"version":1,"kind":"launch","title":"YHWH El","target":"db-open","auto":true,"notes":"Open the desktop app to review its current interface. Use Notes to describe the changes you want to make."}'
+
+db-open: build
+	env -u YHWH_DATA_DIR YHWH_DESKTOP_FLAVOR=development ./bin/yhwh-el --desktop-launch

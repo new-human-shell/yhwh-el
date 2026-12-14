@@ -54,9 +54,9 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   const videos = ['preview.webm', 'second-preview.webm'].map(name => path.join(directory, name));
   await fs.writeFile(videos[1], fixtures['preview.webm']);
   await page.evaluate(() => window.YHWH.refresh());
-  const fileList = page.locator('#file-list'), fileFilter = page.locator('#file-filter');
-  await fileFilter.fill('.webm');
-  await fileList.press('Control+a');
+  const fileList = page.locator('#file-list');
+  await fileList.getByRole('option', { name: 'preview.webm', exact: true }).click();
+  await fileList.getByRole('option', { name: 'second-preview.webm', exact: true }).click({ modifiers: ['Control'] });
   await page.waitForFunction(() => document.querySelectorAll('#file-list [aria-selected="true"]').length === 2);
   assert.deepEqual(await page.evaluate(() => [...window.YHWH.active().selected]), videos);
   await fileList.press('Enter');
@@ -132,7 +132,6 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   assert.deepEqual(await page.evaluate(() => [...window.YHWH.active().selected]), videos);
   assert.equal(await page.evaluate(() => window.YHWH.active().file.path), currentFile);
   assert.equal(await page.evaluate(() => window.YHWH.active().dirty), true);
-  await fileFilter.fill('');
   await fs.unlink(videos[1]);
 
   const selectionFolder = path.join(path.dirname(directory), 'selection-test');
@@ -243,7 +242,7 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   await run('anchor-set');
   await page.waitForFunction(anchor => window.YHWH.active().anchor === anchor, anchor);
   assert.equal(await page.evaluate(() => window.YHWH.active().cwd), directory);
-  assert.equal(await anchorButton.textContent(), '@');
+  assert.equal(await anchorButton.textContent(), '＠');
   assert.match(await anchorButton.getAttribute('aria-description'), /nested$/);
   await run('home');
   await page.waitForFunction(home => window.YHWH.active().cwd === home, home);
@@ -256,10 +255,13 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   await page.waitForFunction(home => window.YHWH.active().anchor === home, home);
   assert.equal(await anchorButton.getAttribute('title'), '~');
   assert.equal(await setHere.isDisabled(), true);
-  const filter = page.locator('#file-filter');
-  await filter.press('@');
-  assert.equal(await filter.inputValue(), '@');
+  await run('location');
+  const location = page.locator('#location');
+  await location.fill('');
+  await location.press('@');
+  assert.equal(await location.inputValue(), '@');
   assert.equal(await page.evaluate(() => window.YHWH.active().cwd), home);
+  await location.press('Escape');
   await page.locator('#file-list').press('@');
   assert.equal(await page.evaluate(() => window.YHWH.active().cwd), home);
   await page.evaluate(directory => window.YHWH.navigate(directory), directory);
@@ -288,6 +290,8 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   assert.equal(await fs.readFile(disposable + '.trashed', 'utf8'), 'Recoverable');
   await app.evaluate(({ shell }) => { shell.trashItem = globalThis.realTrash; });
   // The alternate shortcut toggles the one shell; app-tab navigation stays global.
+  await run('ls');
+  if (await page.locator('#terminal-panel').isVisible()) await run('toggle-terminal');
   assert.equal(await page.locator('#terminal-tabs').count(), 0);
   const originalShell = await page.evaluate(() => window.YHWH.active().terminalId);
   await page.keyboard.press('Control+Shift+Backquote');

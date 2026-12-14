@@ -1,9 +1,8 @@
 const topics = [
   ['ls', 'Files', 'Type ls and press Enter in an empty tab to open Files. Ctrl+L hides it while the file list has focus. Up and Down select files. Page Up and Page Down move by a screen. Enter opens the selection.\n\nTry /pipe ls | grep README | view in the Shell prompt for a filtered graphical listing.'],
-  ['c', 'Named directories', 'Type c followed by a place name in an empty tab. The cd button opens the same prompt. Tab completes keys from dirs and paths from CDPATH. Press Tab again for a slash and subdirectories. Enter changes the directory in Files and the tab shell.'],
+  ['c', 'Named directories', 'Type c followed by a place name in an empty tab. Tab completes keys from dirs and paths from CDPATH. Press Tab again for a slash and subdirectories. Enter changes the directory in Files and the tab shell.'],
   ['cd', 'Change the shell directory', 'Type cd and press Enter to return to your home directory. The Shell prompt runs cd through your shell and updates Files and the tab shell. Type cd - to return to the previous directory.'],
-  ['/dev/llm', 'Agent sessions', 'Open /dev/llm to talk with an agent in the current workspace. Settings → llm controls the backend and its access on a Unix host. Android and iOS provide local workspace help. A restricted session enters Samuel automatically and addresses you as Dave.\n\nScholars believe the name arose from a defective spelling of אל עלם.'],
-  ['sh bin #! /dev/tty /dev/llm', 'Shell and actions', 'On desktop, sh and Ctrl+G toggle a large view of the selected terminal. Open bin to see actions, or + to make one. On mobile, the 𐤔 button draws gestures. Open /dev/llm for an agent session.'],
+  ['𐤔 + gestures', 'Shell and actions', 'The 𐤔 button draws gestures. Choose + to make an action.'],
   ['clear Ctrl+L', 'Clear command output', 'Type clear or press Ctrl+L to clear the current tab’s output. Ctrl+L closes Files when the output is empty.'],
   ['/find', 'Find files', 'Type /find followed by part of a filename or path. Bare /find starts at the current directory. Select a result to open it.'],
   ['/grep', 'Search file contents', 'Type /grep and a regular expression in the shell prompt. Select a match to open the file at that line.'],
@@ -30,8 +29,6 @@ App aliases are saved in ~/.initialrc.`],
 
 export default function installMan(app) {
   const host = () => window.YHWH;
-  const call = (...args) => window.yhwh.call(...args);
-  const preview = app.workspaceCommandPreview;
   const dialog = document.createElement('dialog');
   dialog.id = 'workspace-man';
   dialog.setAttribute('aria-labelledby', 'workspace-man-title');
@@ -44,7 +41,7 @@ export default function installMan(app) {
   const searchView = dialog.querySelector('[data-search-view]'), search = searchView.querySelector('input');
   const list = searchView.querySelector('[role=listbox]'), reader = dialog.querySelector('[data-reader]');
   const output = reader.querySelector('pre'), status = dialog.querySelector('[data-status]');
-  let items = [], matches = [], index = 0, generation = 0, reading = 0;
+  let items = [], matches = [], index = 0;
   const css = app.injectCSS(`
     #workspace-man { width: min(640px, calc(100vw - 24px)); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; color: var(--text); background: var(--panel); }
     #workspace-man::backdrop { background: #0004; }
@@ -65,9 +62,8 @@ export default function installMan(app) {
   button.setAttribute('aria-label', 'Manuals');
   button.title = 'Manuals';
   button.onclick = () => open();
-  document.querySelector('.ribbon :is([data-command="workspace-shell"], [data-command="toggle-terminal"])')?.after(button);
+  document.querySelector('.ribbon [data-command="man"]')?.before(button);
   const remove = app.addCommand({ id: 'man', name: 'Manuals', run: open });
-  const removeAgentManual = app.addCommand({ id: 'man-llm', name: 'Manual · /dev/llm', run: () => open('/dev/llm') });
 
   function select(next, scroll = true) {
     index = next;
@@ -93,19 +89,18 @@ export default function installMan(app) {
     status.textContent = matches.length ? '' : 'No matching manuals.';
     select(0, false);
   }
-  async function open(topic) {
+  function open(topic) {
     if (dialog.open) { search.focus(); return; }
     if (document.querySelector('dialog[open]')) return;
     const tab = host()?.active();
     if (!tab) return;
-    const request = ++generation;
     search.value = '';
     reader.hidden = true;
     searchView.hidden = false;
     const bindings = tab.config.keys?.bindings || [];
     items = [...topics.map(([label, detail, body]) => ({ label, detail, body })),
       ...[...host().commands.values()].filter(command => command.inPalette !== false &&
-        !['eternal', 'eternal-help', 'man-llm'].includes(command.id)).map(({ id, name }) => {
+        !['eternal', 'eternal-help'].includes(command.id)).map(({ id, name }) => {
         const keys = bindings.filter(binding => binding.command === id && binding.kind !== 'disabled').map(binding => binding.combo.replaceAll('/', '+'));
         return { label: name, detail: 'App action · ' + id, body: `App action\n  ${name}\n\nCommand name\n  ${id}${keys.length ? '\n\nKeyboard shortcuts\n  ' + keys.join('\n  ') : ''}` };
       })];
@@ -115,32 +110,17 @@ export default function installMan(app) {
       const item = items.find(item => item.label === topic);
       if (item) void read(item);
     }
-    if (app.interface === 'mobile') return;
-    try {
-      const pages = preview ? await preview.manuals(tab) : await call('shell:prefix', tab.id, 'manuals');
-      if (generation !== request || !dialog.open) return;
-      const home = host().initial?.home;
-      items.push(...pages.map(page => ({ ...page, label: page.name + (page.section ? `(${page.section})` : ''),
-        detail: home && page.file.startsWith(home + '/') ? '~' + page.file.slice(home.length) : page.file })));
-      if (reader.hidden) render();
-    } catch (error) { if (generation === request && dialog.open) status.textContent = error.message; }
   }
-  async function read(item) {
-    const tab = host()?.active(), request = ++reading;
+  function read(item) {
     searchView.hidden = true;
     reader.hidden = false;
     output.textContent = '';
     output.scrollTop = 0;
     output.focus();
-    status.textContent = item.body ? '' : 'Opening manual…';
-    try {
-      const body = item.body || await (preview ? preview.readManual(tab, item.file) : call('shell:prefix', tab.id, 'read-manual', item.file));
-      if (reading !== request || reader.hidden) return;
-      output.textContent = item.label + '\n\n' + body;
-      status.textContent = '';
-    } catch (error) { if (reading === request && !reader.hidden) status.textContent = error.message; }
+    output.textContent = item.label + '\n\n' + item.body;
+    status.textContent = '';
   }
-  function back() { reading++; reader.hidden = true; searchView.hidden = false; render(); search.focus(); }
+  function back() { reader.hidden = true; searchView.hidden = false; render(); search.focus(); }
   search.oninput = render;
   search.onkeydown = event => {
     if (event.ctrlKey || event.altKey || event.metaKey || event.isComposing || !matches.length) return;
@@ -161,6 +141,5 @@ export default function installMan(app) {
   dialog.querySelector('[data-close]').onclick = () => dialog.close();
   dialog.querySelector('[data-back]').onclick = back;
   dialog.oncancel = event => { if (!reader.hidden) { event.preventDefault(); back(); } };
-  dialog.onclose = () => { generation++; reading++; };
-  return () => { remove(); removeAgentManual(); button.remove(); dialog.remove(); css(); };
+  return () => { remove(); button.remove(); dialog.remove(); css(); };
 }

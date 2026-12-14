@@ -3,6 +3,14 @@ const { callChannels, eventChannels } = require('../../lib/bridge-contract.cjs')
 const channels = new Set(callChannels);
 contextBridge.exposeInMainWorld('yhwh', {
   call(channel, ...args) { if (!channels.has(channel)) throw new Error('Unknown operation.'); return ipcRenderer.invoke(channel, ...args); },
+  db(operation, ...args) {
+    if (!['list', 'open', 'save', 'annotate', 'pdf', 'external', 'run', 'status', 'choose', 'release'].includes(operation)) throw new Error('Unknown db operation.');
+    return ipcRenderer.invoke(`db:${operation}`, ...args);
+  },
+  ask(operation, ...args) {
+    if (!['peek', 'next', 'review'].includes(operation)) throw new Error('Unknown Ask operation.');
+    return ipcRenderer.invoke(`ask:${operation}`, ...args);
+  },
   desktopWindow(action, ...args) { return ipcRenderer.invoke('window:desktop', action, ...args); },
   onWindowMaximized(callback) {
     const listener = (_event, maximized) => callback(maximized);

@@ -46,7 +46,7 @@ module.exports = async function fileTools(page, { mobile = false, screenshot } =
     await inline.press('Enter');
     await row('renamed-b.md').waitFor();
     assert.equal(await row('renamed-b.md').getAttribute('aria-selected'), 'true');
-    assert.ok(await files.evaluate(list => list === document.activeElement));
+    await page.waitForFunction(() => document.querySelector('#file-list') === document.activeElement);
     await page.keyboard.press('F2');
     await inline.fill('draft-b.md');
     await inline.press('Enter');
@@ -58,8 +58,10 @@ module.exports = async function fileTools(page, { mobile = false, screenshot } =
     await tap(page.getByRole('button', { name: 'Files actions', exact: true }));
     await tap(page.getByRole('button', { name: 'grep · Search files' }));
   } else {
-    await tap(page.getByRole('button', { name: 'lost+found', exact: true }));
-    await tap(page.getByRole('menu', { name: 'lost+found', exact: true }).getByRole('menuitem', { name: 'grep', exact: true }));
+    await files.press('Escape');
+    await page.keyboard.press('Control+p');
+    await page.locator('#palette-search').fill('grep');
+    await tap(page.locator('[data-palette-command="grep"]'));
   }
 
   const grep = page.locator('.file-tool[aria-label="grep search"]');
@@ -84,6 +86,11 @@ module.exports = async function fileTools(page, { mobile = false, screenshot } =
     const { editor, file } = window.YHWH.active();
     return file?.name === 'draft-a.md' && editor?.state.doc.lineAt(editor.state.selection.main.head).number === 2;
   });
+  if (!mobile) {
+    await run('grep');
+    await grep.getByRole('button', { name: 'Close grep', exact: true }).click();
+    await grep.waitFor({ state: 'hidden' });
+  }
 
   if (mobile) {
     await tap(page.getByRole('button', { name: 'Open menu' }));
