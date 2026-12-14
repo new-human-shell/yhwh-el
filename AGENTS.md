@@ -16,6 +16,16 @@ document-relative links from the real target of a file shortcut in the
 regular filesystem view. Exercise the gestures in the desktop UI tests,
 including middle-click on X11.
 
+## Opening files
+
+Route ordinary file opens through the shared workspace and session. Decide
+whether to edit from the file's bytes. Use names, MIME, shebangs and source
+content to choose syntax highlighting. Edit readable text under its original
+path and preserve its encoding on save. Open binary files through the
+host's default application. Keep explicit media previews, Markdown embeds
+and Root db artifacts available in the workspace. Run the shared backend
+tests and the workspace preview UI test in El and Three after changes.
+
 ## Images in Markdown
 
 Render Markdown images and wiki image embeds in Live Preview and Reading.

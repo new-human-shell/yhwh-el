@@ -17,7 +17,7 @@
   "-files": "↔ Files",
   "unsaved": "Unsaved",
   "plain-text": "Plain text",
-  "utf-8-": "UTF-8 · {{0}}",
+  "file-encoding": "{{0}} · {{1}}",
   "source": "Source",
   "reading": "Reading",
   "live-preview": "Hybrid",

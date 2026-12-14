@@ -45,7 +45,7 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
     tab.editor.dispatch({ changes: { from: tab.editor.state.doc.length, insert: ' Preserve this draft.' } });
     return tab.file.path;
   });
-  for (const name of ['preview.xlsx', 'preview.xls', 'preview.ods', 'preview.csv', 'preview.tsv', 'preview.wav']) {
+  for (const name of ['preview.xlsx', 'preview.xls', 'preview.ods', 'preview.wav']) {
     await open(path.join(directory, name));
     assert.equal(await app.evaluate(() => globalThis.openedFiles.at(-1)), path.join(directory, name));
     assert.equal(await page.evaluate(() => window.YHWH.active().file.path), currentFile);
@@ -61,6 +61,12 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   assert.deepEqual(await page.evaluate(() => [...window.YHWH.active().selected]), videos);
   await fileList.press('Enter');
   await page.waitForFunction(id => !window.YHWH.tabs.find(tab => tab.id === id).openingSelection, owner);
+  assert.deepEqual(await app.evaluate(() => globalThis.openedFiles.slice(-2)), videos);
+  assert.equal(await page.evaluate(() => window.YHWH.active().id), owner);
+  await page.evaluate(async videos => {
+    const tab = window.YHWH.active();
+    for (const filename of videos) await window.YHWH.openFile(filename, tab, { previewMedia: true, newTab: true });
+  }, videos);
   assert.deepEqual(await page.evaluate(id => {
     const { tabs } = window.YHWH;
     return tabs.slice(tabs.findIndex(tab => tab.id === id) + 1).map(tab => tab.file?.path);
@@ -72,7 +78,8 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   assert.equal(await page.locator('#document > .document-toolbar').isVisible(), false);
   if (await page.locator('#terminal-panel').isHidden()) await run('toggle-terminal');
   assert.equal(await page.locator('#terminal-panel').isVisible(), true);
-  await open(videos[1]);
+  const preview = filename => page.evaluate(filename => window.YHWH.openFile(filename, undefined, { previewMedia: true }), filename);
+  await preview(videos[1]);
   assert.equal(await page.locator('#terminal-panel').isVisible(), false);
   await player.getByRole('slider', { name: 'Seek', exact: true }).fill('0.2');
   await page.waitForFunction(() => Math.abs(document.querySelector('.viewer-video:focus-within video').currentTime - .2) < .1);
@@ -160,7 +167,10 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   await app.evaluate(({ shell }) => { shell.openPath = async () => 'No application is associated with this file'; });
   await assert.rejects(open(path.join(directory, 'preview.xlsx')), /No application is associated/);
   await app.evaluate(({ shell }) => { shell.openPath = async filename => { globalThis.openedFiles.push(filename); return ''; }; });
-  await page.evaluate(() => { window.YHWH.active().config.values.autosave = 'true'; });
+  await page.evaluate(async () => {
+    await window.yhwh.call('settings:save', { pdf_open: 'preview' }, '/');
+    window.YHWH.active().config.values.autosave = 'true';
+  });
   // Replacing a recently edited document flushes autosave without prompting.
   await open(path.join(directory, 'preview.pdf'));
   assert.equal(await page.evaluate(() => window.YHWH.active().config.values.pdf_open), 'preview');
@@ -172,7 +182,7 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   await require('./interface-improvements-2.cjs').pdf({ page, artifacts });
   const secondImage = path.join(directory, 'second image #2.svg');
   await fs.writeFile(secondImage, fixtures['preview.svg']);
-  await open(path.join(directory, 'preview.svg'));
+  await preview(path.join(directory, 'preview.svg'));
   const image = page.locator('.viewer-image img');
   await page.waitForFunction(() => document.querySelector('.viewer-image:focus img')?.naturalWidth === 20);
   assert.equal(await page.locator('#title-row').isVisible(), false);
@@ -202,7 +212,7 @@ module.exports = async function ({ app, page, run, open, directory, artifacts })
   await pdfRow.dblclick(); await page.waitForFunction(() => window.YHWH.active().file.name === 'preview.pdf');
   await pdfRow.click({ button: 'right' });
   await menu.waitFor();
-  assert.deepEqual(await menu.locator('button').allTextContents(), ['cp', 'mv', 'rm']);
+  assert.deepEqual(await menu.locator('button').allTextContents(), ['cp', 'mv', 'rm', 'Preview in YHWH']);
   await page.keyboard.press('Escape');
   await menu.waitFor({ state: 'hidden' });
   await page.locator('.viewer-pdf:visible').getByRole('button', { name: 'Open in system app', exact: true }).click();

@@ -15,6 +15,8 @@ async function verify(interfaceName) {
     const extensionless = path.join(working, 'cover');
     const note = path.join(working, 'note.txt');
     const video = path.join(working, 'video.webm');
+    const pdf = path.join(working, 'manual');
+    const makefile = path.join(working, 'Makefile');
     await fs.writeFile(image, '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="200"><rect width="400" height="200" fill="#478"/></svg>');
     await fs.copyFile(path.join(__dirname, '../../../share/yhwh/assets/icon.png'), extensionless);
     await fs.writeFile(note, 'A preview is read-only.');
@@ -79,7 +81,19 @@ async function verify(interfaceName) {
     await row('image.svg').click();
     assert.equal(await page.evaluate(() => window.YHWH.active().file.name), 'note.txt');
 
+    await app.evaluate(({ shell }) => {
+      globalThis.defaultOpens = [];
+      shell.openPath = async filename => { globalThis.defaultOpens.push(filename); return ''; };
+    });
+    await fs.writeFile(pdf, require('../../test/viewer-fixtures.cjs')()['preview.pdf']);
+    await fs.writeFile(makefile, 'all:\n\t@echo Hello\n');
+    await page.evaluate(() => window.YHWH.refresh());
     await page.evaluate(video => window.YHWH.openFile(video), video);
+    await page.evaluate(pdf => window.YHWH.openFile(pdf), pdf);
+    assert.deepEqual(await app.evaluate(() => globalThis.defaultOpens), [video, pdf]);
+    assert.equal(await page.evaluate(() => window.YHWH.active().file.name), 'note.txt');
+    await row('video.webm').click({ button: 'right' });
+    await page.getByRole('menuitem', { name: 'Preview in YHWH', exact: true }).click();
     await page.locator('.viewer-video video').waitFor();
     await page.keyboard.press('Control+l');
     const confirm = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: 'Clear video.webm?' }) });
@@ -91,6 +105,17 @@ async function verify(interfaceName) {
     await shellInput.waitFor({ state: 'attached' });
     await page.keyboard.press('Control+g');
     await shell.waitFor({ state: 'hidden' });
+
+    await row('Makefile').click();
+    await list.press('Enter');
+    await page.waitForFunction(() => window.YHWH.active().file?.language === 'makefile' && window.YHWH.active().editor);
+    await page.evaluate(async () => {
+      const editor = window.YHWH.active().editor;
+      editor.dispatch({ changes: { from: editor.state.doc.length, insert: '# saved in YHWH\n' } });
+      await window.YHWH.run('save');
+    });
+    assert.equal(await fs.readFile(makefile, 'utf8'), 'all:\n\t@echo Hello\n# saved in YHWH\n');
+    assert.deepEqual(await app.evaluate(() => globalThis.defaultOpens), [video, pdf]);
 
     const consumed = await page.evaluate(() => {
       const tabs = document.querySelector('#tabs');
@@ -105,7 +130,7 @@ async function verify(interfaceName) {
     });
     assert.equal(consumed, false);
     assert.equal(await list.isVisible(), true);
-    console.log(`✓ ${interfaceName}: passive previews, editor ownership, video confirmation and hosted Ctrl+L`);
+    console.log(`✓ ${interfaceName}: text editing, default application handoff, explicit previews and hosted Ctrl+L`);
   } finally {
     if (app) await app.evaluate(({ app }) => app.exit()).catch(() => {});
     await fs.rm(home, { recursive: true, force: true, maxRetries: 5 });

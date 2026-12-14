@@ -930,12 +930,12 @@ module.exports = function createSession(platform, { profile, interfaceName, medi
       const url = thumbnail === true && info.viewer === 'image' ? await mediaURL(target, info.mime) : undefined;
       return { name: path.basename(logical), mime: info.mime, viewer: info.viewer, language: info.language, url };
     });
-    handle('file:read', async filename => {
+    handle('file:read', async (filename, options) => {
       const logical = path.resolve(filename);
       // The target supplies relative links and language detection; the tab keeps the path the user opened.
       const target = await fs.realpath(await sourcePath(logical));
       const config = await configFor(target);
-      const file = await files.read(target, config.values, config.languageRules);
+      const file = await files.read(target, config.values, config.languageRules, { previewMedia: options?.previewMedia === true });
       if (file.kind === 'image' || file.kind === 'video') file.url = await mediaURL(target, file.mime);
       return { ...file, path: logical, name: path.basename(logical), linkPath: target === logical ? undefined : target, config };
     });

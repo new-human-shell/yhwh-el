@@ -82,7 +82,7 @@ function fileType(filename, prefix, config = {}, mime = '', languageRules = '') 
   const specificJavaScript = mimeLanguage === 'javascript' && ['jsx', 'tsx', 'typescript'].includes(nameLanguage);
   const viewer = viewerType(mime, extension);
   const dictionary = isDictionaryNote(name, prefix);
-  const source = viewer ? '' : languageSample(prefix);
+  const source = languageSample(prefix);
   const detected = (dictionary ? 'markdown' : undefined)
     || byShebang(source)
     || (sharedExtension ? byContents(source) : undefined)

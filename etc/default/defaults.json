@@ -20,7 +20,7 @@
   "backend_permissions": "yolo",
   "backend_reasoning": "maximum",
   "autosave": "true",
-  "pdf_open": "preview",
+  "pdf_open": "external",
   "settings_fields": "theme,energy,font_size,show_hidden,bg,stylesheet,plugins",
   "ui_font_size": "17",
   "terminal_font_size": "16",

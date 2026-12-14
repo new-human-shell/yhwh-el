@@ -170,18 +170,71 @@ async function rc(directory, text) { await fs.mkdir(directory, { recursive: true
   assert.deepEqual((await fs.readdir(base)).sort(), ['binary', 'boop']);
  });
 
-test('Media opens read-only without buffering images or video, and PDF detection survives a missing extension', async t => {
+test('Ordinary open uses the contents while an explicit preview keeps media viewers available', async t => {
   const base = await fixture(t), fixtures = require('../../test/viewer-fixtures.cjs')();
-  for (const name of ['preview.svg', 'preview.csv', 'preview.tsv', 'preview.xlsx', 'preview.wav', 'preview.webm']) {
+  for (const name of ['preview.svg', 'preview.csv', 'preview.tsv']) {
     const filename = path.join(base, name); await fs.writeFile(filename, fixtures[name]);
     const file = await files.read(filename);
-    assert.equal(file.kind, { 'preview.svg': 'image', 'preview.webm': 'video' }[name] || 'binary', name);
+    assert.equal(file.kind, 'text', name);
+    assert.equal(file.viewer, null, name);
+    assert.equal(file.content, Buffer.from(fixtures[name]).toString('utf8'), name);
+  }
+  for (const name of ['preview.xlsx', 'preview.wav', 'preview.webm']) {
+    const filename = path.join(base, name); await fs.writeFile(filename, fixtures[name]);
+    const file = await files.read(filename);
+    assert.equal(file.kind, 'binary', name);
     assert.equal(file.content, undefined, name); assert.equal(file.bytes, undefined, name);
   }
+  for (const [name, kind] of [['preview.svg', 'image'], ['preview.webm', 'video']]) {
+    const preview = await files.read(path.join(base, name), {}, '', { previewMedia: true });
+    assert.equal(preview.kind, kind, name);
+    assert.equal(preview.bytes, undefined, name);
+  }
   const filename = path.join(base, 'document'); await fs.writeFile(filename, fixtures['preview.pdf']);
-  const file = await files.read(filename);
+  assert.equal((await files.read(filename)).kind, 'binary');
+  const file = await files.read(filename, { pdf_open: 'preview' });
   assert.equal(file.mime, 'application/pdf'); assert.equal(file.kind, 'pdf');
   assert.deepEqual(Buffer.from(file.bytes), fixtures['preview.pdf']);
+});
+test('Names and MIME guide highlighting while text detection validates the entire file', async t => {
+  const base = await fixture(t);
+  for (const [name, content, language] of [
+    ['Makefile', 'all:\n\t@printf hello\n', 'makefile'],
+    ['chapter.tex', '\\section{Chapter}\n', 'latex'],
+    ['run', '#!/bin/sh\necho hello\n', 'shell'],
+    ['a.newtype', 'Plain text in an unregistered format.\n', 'plain'],
+    ['pretend.zip', 'Readable prose with an archive suffix.\n', 'plain'],
+  ]) {
+    const filename = path.join(base, name);
+    await fs.writeFile(filename, content);
+    const file = await files.read(filename);
+    assert.equal(file.kind, 'text', name);
+    assert.equal(file.content, content, name);
+    assert.equal(file.language, language, name);
+  }
+  const disguised = path.join(base, 'disguised.md');
+  await fs.writeFile(disguised, Buffer.concat([Buffer.alloc(8192, 0x41), Buffer.from([1, 2, 3, 4])]));
+  assert.equal((await files.read(disguised)).kind, 'binary');
+});
+test('Saves retain Unicode encoding and preserve the current disk version check', async t => {
+  const { encodeTextFile } = require('../../lib/text-file.mjs');
+  const base = await fixture(t);
+  assert.equal(Buffer.from(encodeTextFile('A', 'utf-32le')).toString('hex'), 'fffe000041000000');
+  assert.equal(Buffer.from(encodeTextFile('A', 'utf-32be')).toString('hex'), '0000feff00000041');
+  for (const encoding of ['utf-8-bom', 'utf-16le', 'utf-16be', 'utf-32le', 'utf-32be', 'utf-16le-no-bom', 'utf-16be-no-bom']) {
+    const filename = path.join(base, encoding);
+    const content = 'A longer ASCII sentence with שלום 🌱\r\n';
+    const original = encodeTextFile(content, encoding);
+    await fs.writeFile(filename, original);
+    const opened = await files.read(filename);
+    assert.equal(opened.kind, 'text', encoding);
+    assert.equal(opened.content, content, encoding);
+    assert.equal(opened.encoding, encoding, encoding);
+    assert.equal(opened.newline, '\r\n', encoding);
+    await files.save(filename, content + 'Saved\r\n', opened.modified);
+    assert.deepEqual(await fs.readFile(filename), Buffer.from(encodeTextFile(content + 'Saved\r\n', encoding)));
+    await assert.rejects(files.save(filename, content, opened.modified), /changed on disk/);
+  }
 });
  test('CLI shares file operations, accepts Obsidian-style args, and dispatches adjacent executables', async t => {
   const base = await fixture(t), bin = path.join(base, 'bin'); await fs.mkdir(bin);

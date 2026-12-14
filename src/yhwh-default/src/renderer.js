@@ -42,7 +42,7 @@ import dictionaryHelp from '../../../etc/dictionary.md';
 import lambScreenplay from '../../../mnt/sinai/boot/kernel/Documentation/advanced/religion/for/beginners/dudetheyreontome/On the Lamb.md';
 import '../../lib/nsh.css';
 import { mountViewer } from './viewers.js';
-import { imageName } from '../../lib/file-type.cjs';
+import { imageName, mediaViewer } from '../../lib/file-type.cjs';
 import { registerWheelZoom } from './wheel-zoom.js';
 import { installFileDrag } from './file-drag.js';
 import { installTabDrag, tabDestination } from './tab-drag.js';
@@ -1351,7 +1351,9 @@ function updateEditorStatus(tab) {
   $('#document').toggleAttribute('data-text-editor', Boolean(tab.editor));
   document.body.toggleAttribute('data-editing-text', editing);
   languagePicker.update(editing ? tab.file : null);
-  $('#file-encoding').textContent = editing ? ui("utf-8-", tab.file.newline === '\r\n' ? 'CRLF' : 'LF') : '';
+  const encodings = { 'utf-8-bom': 'UTF-8 BOM', 'utf-16le': 'UTF-16 LE', 'utf-16be': 'UTF-16 BE', 'utf-32le': 'UTF-32 LE', 'utf-32be': 'UTF-32 BE' };
+  const encoding = encodings[tab.file?.encoding?.replace(/-no-bom$/, '')] || 'UTF-8';
+  $('#file-encoding').textContent = editing ? ui("file-encoding", encoding, tab.file.newline === '\r\n' ? 'CRLF' : 'LF') : '';
   cursor.hidden = !editing;
   if (!editing) { cursor.textContent = ''; return; }
   const { file, editor } = tab;
@@ -1758,12 +1760,20 @@ async function openFile(filename, tab = active(), options = {}) {
   const openingMode = tab.mode;
   let current = beginFileOpen(tab);
   let revision = tab.focusRevision;
-  const file = await call('file:read', filename);
+  const previewMedia = options.previewMedia || (options.reload && Boolean(tab.viewer));
+  if (options.reload && (!await mayReplace(tab) || !current())) return false;
+  const file = await call('file:read', filename, { previewMedia: Boolean(options.preview || previewMedia) });
   if (!current()) return false;
   if (options.preview && (tab !== active() || tab.fileCursor !== filename ||
       !['preview', 'shell'].includes(workspaceClearMode(tab)) || !['text', 'image'].includes(file.kind))) return false;
+  if (file.kind === 'binary') {
+    if (previewMedia) throw new Error(`No preview available for ${file.name}.`);
+    await call('file:external', file.path);
+    return true;
+  }
+  if (previewMedia && file.kind === 'text' && !options.reload) return false;
   const promoting = !options.preview && tab.filePresentation === 'preview' && file.kind === 'text';
-  if (tab.file?.path === file.path && !options.reload && !options.newTab && !promoting) {
+  if (tab.file?.path === file.path && tab.file.kind === file.kind && !options.reload && !options.newTab && !promoting) {
     if (options.preview) return true;
     if (tab === active()) desktopAction('home');
     tab.focusView = 'document'; tab.expanded = '';
@@ -1772,18 +1782,16 @@ async function openFile(filename, tab = active(), options = {}) {
     if (tab === active()) { update(); if (revision === tab.focusRevision) focusCurrent(tab); }
     emit('open', tab.file); return true;
   }
-  const action = file.kind === 'pdf' ? await pdfAction(file) : file.kind === 'binary' ? 'external' : 'preview';
-  if (action === 'cancel') return false;
+  const action = file.kind === 'pdf' && !previewMedia ? await pdfAction(file) : 'preview';
+  if (!current() || action === 'cancel') return false;
   if (action === 'external') { await call('file:external', file.path); return true; }
-  if (!current()) return false;
   const filenameParent = parent(file.path);
   if (options.newTab) {
     desktopAction('home');
     tab = await newTab(filenameParent);
     current = beginFileOpen(tab);
     revision = tab.focusRevision;
-  } else if (!await mayReplace(tab) || !current()) return false;
-  if (options.reload) Object.assign(file, await call('file:read', filename));
+  } else if (!options.reload && (!await mayReplace(tab) || !current())) return false;
   if (!current()) return false;
   if (!options.keepDirectory && filenameParent !== tab.cwd) await navigate(filenameParent, tab);
   if (!current()) return false;
@@ -1848,7 +1856,7 @@ async function openFile(filename, tab = active(), options = {}) {
           const index = images.findIndex(entry => entry.path === file.path);
           return [images[index - 1]?.path, images[index + 1]?.path];
         },
-        open: path => openFile(path, tab, { keepDirectory: true }),
+        open: path => openFile(path, tab, { keepDirectory: true, previewMedia: true }),
       },
     });
     if (file.viewer === 'video') tab.showTerminal = false;
@@ -1894,7 +1902,7 @@ function save(tab = active(), force = false) {
     if (tab.file !== file || tab.editor !== editor) return;
     const text = editor.state.doc.toString();
     const content = file.newline === '\r\n' ? text.replace(/\n/g, '\r\n') : text;
-    const state = await call('file:save', file.linkPath || file.path, content, file.modified, force);
+    const state = await call('file:save', file.linkPath || file.path, content, file.modified, force, file.encoding);
     Object.assign(file, state, { content });
     tab.dirty = editor.state.doc.toString() !== text; tab.autosaveError = null;
     if (tab.id === activeId) update();
@@ -1916,7 +1924,7 @@ async function closeTab(id = activeId) {
     await call('focus:close', id);
     const index = tabs.indexOf(tab);
     const order = visibleTabIds(), position = order.indexOf(id);
-    closedTabs.push({ cwd: tab.cwd, file: tab.file?.path, focusView: focusViews.has(tab.focusView) ? 'document' : tab.focusView, showFiles: tab.showFiles, showTerminal: tab.showTerminal, position });
+    closedTabs.push({ cwd: tab.cwd, file: tab.file?.path, previewMedia: Boolean(tab.viewer), focusView: focusViews.has(tab.focusView) ? 'document' : tab.focusView, showFiles: tab.showFiles, showTerminal: tab.showTerminal, position });
     if (closedTabs.length > 30) closedTabs.shift();
     clearDocument(tab);
     disposeFocusView(tab);
@@ -1957,7 +1965,7 @@ async function showBinnamonWelcome() {
 async function reopenTab() {
   const state = closedTabs.pop(); if (!state) return;
   const tab = await newTab(state.cwd);
-  if (state.file) await openFile(state.file, tab);
+  if (state.file) await openFile(state.file, tab, { previewMedia: state.previewMedia });
   Object.assign(tab, { focusView: state.focusView, showFiles: state.showFiles, showTerminal: state.showTerminal });
   const order = visibleTabIds(), from = order.indexOf(tab.id);
   const position = Math.min(state.position, order.length - 1);
@@ -2771,9 +2779,12 @@ async function fileMenu(filename = active()?.file?.path, { folder = false, point
   if (!filename) return;
   const tab = active();
   const mobile = boot.interface === 'mobile';
+  const hasPreview = !folder && !mobile && await mediaPreviewAvailable(filename);
+  if (tab !== active()) return;
   const items = [
     ...(folder ? [['Open', () => navigateFiles(filename, tab)], ['Add name here', () => names.add({ directory: filename })], ['Set as @', () => setAnchor(tab, filename)]] : []),
     [ui("open-in-a-new-app-tab"), () => openRequest({ path: filename })],
+    ...(hasPreview ? [['Preview in YHWH', () => openFile(filename, tab, { keepDirectory: true, previewMedia: true })]] : []),
     [ui("rename-"), () => renameFile(filename)],
     ['Move to folder…', () => moveFile(filename)],
     [ui("copy"), () => { clipboardFiles = { paths: [filename], cut: false }; }],
@@ -2800,6 +2811,10 @@ async function fileMenu(filename = active()?.file?.path, { folder = false, point
     }]);
   }
   showDirectoryMenu(basename(filename), items, point);
+}
+async function mediaPreviewAvailable(filename) {
+  const info = await call('file:info', filename).catch(() => null);
+  return info?.viewer === 'pdf' || mediaViewer(info?.viewer);
 }
 function palette() {
   const dialog = modal(ui("commands"), ui("template-6"));
@@ -3483,8 +3498,9 @@ const definitions = [
   ['save-as', ui("save-as-"), ui("ctrl-shift-s"), async () => {
     const tab = active(); if (!tab.editor) return;
     const filename = await call('choose:save', tab.cwd, tab.file.name); if (!filename) return;
-    const content = tab.editor.state.doc.toString();
-    await call('file:save', filename, content, null, true); tab.dirty = false; await openFile(filename, tab);
+    const text = tab.editor.state.doc.toString();
+    const content = tab.file.newline === '\r\n' ? text.replace(/\n/g, '\r\n') : text;
+    await call('file:save', filename, content, null, true, tab.file.encoding || 'utf-8'); tab.dirty = false; await openFile(filename, tab);
   }],
   ['toggle-files', ui("toggle-file-manager"), '', toggleFiles],
   ['cycle-files', 'Cycle Files pane', 'Ctrl+Shift+E / Ctrl+F', () => moveSplit({ panel: 'files', step: 1, cycle: true })],
@@ -4032,7 +4048,8 @@ async function openRequest(opening) {
     if (!info.directory) throw new Error('Choose a folder to open as /.');
     tab = await openFolderView(info.path);
   } else if (info.directory) { if (tab) await navigate(info.path, tab); else tab = await newTab(info.path); }
-  else { tab ||= await newTab(parent(info.path)); await openFile(info.path, tab); }
+  else if (tab || active()) { await openFile(info.path, tab || active(), { newTab: !tab }); }
+  else { tab = await newTab(parent(info.path)); await openFile(info.path, tab); }
   if (opening.theme) { temporaryEnergy = themeEnergy(opening.theme); applyConfig(active().config); }
   if (opening.profiles) settings('profiles');
 }
@@ -4364,7 +4381,7 @@ $('#file-list').onauxclick = event => {
   const row = event.target.closest('[data-path]');
   if (row) { event.preventDefault(); openRequest({ path: row.dataset.path }).catch(error => notice(error.message)); }
 };
-$('#file-list').oncontextmenu = event => {
+$('#file-list').oncontextmenu = async event => {
   const row = event.target.closest('[data-path]:not([data-parent="true"])');
   if (!row && !fileRail) return;
   event.preventDefault();
@@ -4372,7 +4389,11 @@ $('#file-list').oncontextmenu = event => {
   tab.clickedDirectory = null;
   if (row && !tab.selected.has(row.dataset.path)) selectFileRow(tab, row);
   if (fileRail) {
-    showDirectoryMenu('File transfers', fileRail.items(), point);
+    const items = fileRail.items();
+    if (row?.dataset.directory === 'false' && tab.selected.size === 1 && await mediaPreviewAvailable(row.dataset.path)) {
+      items.push(['Preview in YHWH', () => openFile(row.dataset.path, tab, { keepDirectory: true, previewMedia: true })]);
+    }
+    if (tab === active()) showDirectoryMenu('File transfers', items, point);
     return;
   }
   const paths = selectedPaths(tab);

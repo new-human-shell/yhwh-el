@@ -88,11 +88,11 @@ Highlighting uses the filename, desktop MIME type, shebang, and document content
 
 **Help → Dictionary scopes** explains how a word keeps its kernel definitions and can add field definitions ending in `@ [scope]`. Reading lays out one definition per line and shows the scope beside it. Source keeps the wiki links and suffixes editable.
 
-Images, videos, and PDFs open in the workspace. All three viewers have fullscreen and **Open in system app**. Image zoom starts at Fit. Use Left and Right to browse sibling images, `+` and `-` to zoom, `0` to fit, `1` for actual size, and `R` or Shift+R to rotate. Drag a zoomed image to pan. Video uses native controls. Space or K toggles playback, Left and Right seek, Up and Down adjust volume, M mutes, and F toggles fullscreen. Video formats depend on the installed Electron runtime.
+Open a file normally to edit text or launch the system's default application. A Makefile, TeX document, shell script, CSV, or text file with an unfamiliar suffix opens in CodeMirror at its original path. The editor supports files up to 16 MiB. It reads UTF-8, UTF-32 with a byte-order mark, and UTF-16 with a mark or a recognizable byte pattern. External opens leave the current document in place and report launch errors.
 
-PDF pages scroll continuously. Use Ctrl+F to search, the page number to jump, or the outline picker when the document has one. Select text on the page to copy it. Ctrl+wheel over an image or PDF zooms around the pointer. Elsewhere it scales the interface. Settings → Files & editor → Open PDFs offers Preview here, Ask each time, or System app (`pdf_open=preview`, `ask`, or `external` in rc). Ctrl+click or double-click on a PDF row opens it externally. PDFs above 64 MiB use the system opener. The viewer uses a read-only copy of the file.
+Right-click an image, video, or PDF and choose **Preview in YHWH** to open it in the workspace. All three viewers have fullscreen and **Open in system app**. Image zoom starts at Fit. Use Left and Right to browse sibling images, `+` and `-` to zoom, `0` to fit, `1` for actual size, and `R` or Shift+R to rotate. Drag a zoomed image to pan. Video uses native controls. Space or K toggles playback, Left and Right seek, Up and Down adjust volume, M mutes, and F toggles fullscreen. Video formats depend on the installed Electron runtime.
 
-Audio, Excel/ODS, CSV/TSV, and other attachments use the system’s preferred application. MIME detection uses shared-mime-info, libmagic, and filename fallbacks. External opens leave the current document in place and report launch errors. Editable text is limited to 16 MiB.
+PDF pages scroll continuously. Use Ctrl+F to search, the page number to jump, or the outline picker when the document has one. Select text on the page to copy it. Ctrl+wheel over an image or PDF zooms around the pointer. Elsewhere it scales the interface. Settings → Files & editor → Open PDFs defaults to System app and offers Preview here or Ask each time (`pdf_open=external`, `preview`, or `ask` in rc). The viewer opens a read-only copy of PDFs up to 64 MiB.
 
 ## Hierarchical configuration
 
@@ -160,7 +160,7 @@ Settings appends scoped blocks to `~/.rc`. Shell code such as aliases can go out
     autosave=true
     theme=light
     mode=genesis
-    pdf_open=preview
+    pdf_open=external
     line_width='820px'
     file_types='[{"extension":"note","language":"markdown"},{"filename":"^boop$","language":"python"}]'
     settings_fields='theme,energy,font_size,editor_font,show_hidden,stylesheet,plugins,layout'

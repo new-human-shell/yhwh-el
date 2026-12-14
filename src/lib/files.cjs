@@ -1,12 +1,15 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
-const { promisify, TextDecoder } = require('node:util');
+const { promisify } = require('node:util');
 const exec = promisify(execFile);
 const { fileType, mediaViewer } = require('./file-type.cjs');
+const { decodeTextFile, encodeTextFile, isPdf, textFileEncoding } = require('./text-file.mjs');
 const { createHash } = require('node:crypto');
 const version = (stat, bytes) => `${stat.mtimeMs}:${stat.size}:${createHash('sha256').update(bytes).digest('hex')}`;
 const compareNames = new Intl.Collator(undefined, { numeric: true }).compare;
+const maxTextSize = 16 * 1024 * 1024;
+const maxPdfSize = 64 * 1024 * 1024;
 
 async function list(directory, hidden = false, resolve = filename => filename) {
   const entries = (await fs.readdir(directory, { withFileTypes: true })).filter(item => hidden || !item.name.startsWith('.'));
@@ -47,7 +50,11 @@ async function inspect(filename, config, languageRules) {
   const handle = await fs.open(filename, 'r');
   let prefix;
   try { const buffer = Buffer.alloc(Math.min(stat.size, 8192)); const { bytesRead } = await handle.read(buffer); prefix = buffer.subarray(0, bytesRead); } finally { await handle.close(); }
-  const type = await detect(filename, prefix, config, languageRules);
+  const encoding = textFileEncoding(prefix);
+  const wide = encoding.startsWith('utf-16') || encoding.startsWith('utf-32');
+  const source = wide ? Buffer.from(decodeTextFile(prefix, true)?.content || '') : prefix;
+  const type = isPdf(prefix) ? fileType(filename, prefix, config, 'application/pdf', languageRules)
+    : await detect(filename, source, config, languageRules);
   const result = { path: filename, name: path.basename(filename), size: stat.size, modified: stat.mtimeMs, ...type };
   return { stat, prefix, result };
 }
@@ -56,30 +63,34 @@ async function info(filename, config, languageRules) {
   return (await inspect(filename, config, languageRules)).result;
 }
 
-async function read(filename, config, languageRules) {
+async function read(filename, config, languageRules, { previewMedia = false } = {}) {
   const { stat, prefix, result } = await inspect(filename, config, languageRules);
   filename = result.path;
-  const { viewer, external } = result;
-  if (mediaViewer(viewer)) return { ...result, kind: viewer };
-  if (external || (viewer === 'pdf' && config?.pdf_open === 'external')) return { ...result, kind: 'binary' };
-  if (viewer === 'pdf' && stat.size <= 64 * 1024 * 1024) return { ...result, kind: 'pdf', bytes: new Uint8Array(await fs.readFile(filename)) };
-  if (prefix.includes(0) || stat.size > 16 * 1024 * 1024 || viewer === 'pdf') return { ...result, kind: 'binary' };
-  try {
-    const bytes = await fs.readFile(filename);
-    if (bytes.includes(0)) return { ...result, kind: 'binary' };
-    const content = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-    return { ...result, modified: version(stat, bytes), kind: 'text', content, newline: content.includes('\r\n') ? '\r\n' : '\n' };
-  } catch (error) { if (error.code === 'ERR_ENCODING_INVALID_ENCODED_DATA') return { ...result, kind: 'binary' }; throw error; }
+  const binary = { ...result, kind: 'binary', external: true };
+  if (isPdf(prefix)) {
+    const preview = previewMedia || ['ask', 'preview'].includes(config?.pdf_open);
+    if (!preview || stat.size > maxPdfSize) return binary;
+    return { ...result, kind: 'pdf', bytes: new Uint8Array(await fs.readFile(filename)) };
+  }
+  if (previewMedia && mediaViewer(result.viewer)) return { ...result, kind: result.viewer };
+  if (stat.size > maxTextSize) return binary;
+  const bytes = await fs.readFile(filename);
+  const text = decodeTextFile(bytes);
+  if (!text) return binary;
+  return { ...result, ...text, modified: version(stat, bytes), kind: 'text', viewer: null, external: false, newline: text.content.includes('\r\n') ? '\r\n' : '\n' };
 }
 
-async function save(filename, content, modified, force = false) {
+async function save(filename, content, modified, force = false, encoding) {
   const stat = await fs.stat(filename).catch(error => { if (error.code === 'ENOENT') return null; throw error; });
   if (!force && !stat && modified != null) throw new Error('This file was removed from disk. Use Save as to keep your edits, or explicitly overwrite from the file menu.');
-  if (!force && stat && modified != null && (typeof modified === 'number' ? stat.mtimeMs !== modified : version(stat, await fs.readFile(filename)) !== modified)) throw new Error('This file changed on disk. Reload it or explicitly overwrite from the file menu.');
+  const compareContent = !force && stat && typeof modified === 'string';
+  const original = stat && (compareContent || !encoding) ? await fs.readFile(filename) : null;
+  if (!force && stat && modified != null && (compareContent ? version(stat, original) !== modified : stat.mtimeMs !== modified)) throw new Error('This file changed on disk. Reload it or explicitly overwrite from the file menu.');
+  const bytes = encodeTextFile(content, encoding || (original && textFileEncoding(original)) || 'utf-8');
   // Write through the existing file so symbolic links, permissions, and hard
   // links keep their normal Unix meaning. No per-directory metadata is created.
-  await fs.writeFile(filename, content, 'utf8');
-  return { modified: version(await fs.stat(filename), Buffer.from(content, 'utf8')) };
+  await fs.writeFile(filename, bytes);
+  return { modified: version(await fs.stat(filename), bytes) };
 }
 
 async function create(filename, directory = false) {
