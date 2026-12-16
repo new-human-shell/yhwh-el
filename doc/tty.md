@@ -189,7 +189,7 @@ YOLO and Exodus is root YOLO. Samuel runs Codex under the selected sandbox.
 OS confinement forces read-only Samuel.
 **Saved conversations** opens older Shaddai transcripts from the current folder.
 
-Both layouts are in [the terminal package and install guide](https://github.com/the-third-mountain/yhwh-shaddai).
+Both layouts are in [the terminal package and install guide](https://github.com/new-human-shell/yhwh-shaddai).
 Use `YHWH_INTERFACE=shdi` or `YHWH_INTERFACE=shaddai` to pick the layout for
 `yhwh open [PATH]`.
 
@@ -197,7 +197,7 @@ Both native clients source `~/.bashrc`, `~/.rc`, and Bash rc files
 in YHWH prefixes. Put workspace preferences and keybindings in those files
 with your ordinary shell aliases, functions, and exports. Use `YHWH_RC`
 or `--rc FILE` to source one more shared file. Use F5 to reload workspace
-settings. See [shared shell startup](https://github.com/the-third-mountain/yhwh-shaddai/blob/master/src/yhwh_shaddai/runtime/lib/shdi/README.md#shared-shell-startup)
+settings. See [shared shell startup](https://github.com/new-human-shell/yhwh-shaddai/blob/master/src/yhwh_shaddai/runtime/lib/shdi/README.md#shared-shell-startup)
 for sources, precedence, and examples.
 
 From a Shaddai shell, `shaddai PATH` sends the path back
