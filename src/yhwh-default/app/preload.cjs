@@ -3,6 +3,11 @@ const { callChannels, eventChannels } = require('../../lib/bridge-contract.cjs')
 const channels = new Set(callChannels);
 contextBridge.exposeInMainWorld('yhwh', {
   call(channel, ...args) { if (!channels.has(channel)) throw new Error('Unknown operation.'); return ipcRenderer.invoke(channel, ...args); },
+  cloud(operation, input) {
+    if (!['list', 'add', 'login', 'forget', 'listFiles', 'preview', 'suggest', 'sync', 'pause', 'resume'].includes(operation))
+      throw new Error('Unknown cloud operation.');
+    return ipcRenderer.invoke('cloud', operation, input);
+  },
   db(operation, ...args) {
     if (!['list', 'open', 'save', 'annotate', 'pdf', 'external', 'run', 'status', 'choose', 'release'].includes(operation)) throw new Error('Unknown db operation.');
     return ipcRenderer.invoke(`db:${operation}`, ...args);

@@ -39,6 +39,7 @@
     "pcre2-wasm": "10.49.3",
     "pdfjs-dist": "^6.5.438",
     "prettier": "^3.6.2",
+    "saxes": "^6.0.0",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {

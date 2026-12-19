@@ -1,5 +1,5 @@
 import {
-  Check, ChevronRight, CornerLeftUp, Ellipsis, ListChecks,
+  Cloud, Check, ChevronRight, CornerLeftUp, Ellipsis, ListChecks,
   FilePlus, FileText, Folder, FolderOpen, FolderPlus, House, List, Grid2X2,
   FileImage, FileVideo, FileAudio, FileType2, FileSpreadsheet, FileCode,
   FileTerminal, FileArchive, FileBox, NotebookText, Presentation,
@@ -8,7 +8,7 @@ import {
 import { fileIconType } from '../../lib/file-mime.cjs';
 
 const icons = {
-  parent: CornerLeftUp, expand: ChevronRight,
+  cloud: Cloud, parent: CornerLeftUp, expand: ChevronRight,
   more: Ellipsis, newFile: FilePlus, file: FileText,
   image: FileImage, video: FileVideo, audio: FileAudio, pdf: FileType2, spreadsheet: FileSpreadsheet,
   code: FileCode, shell: FileTerminal, archive: FileArchive, package: FileBox, document: NotebookText,

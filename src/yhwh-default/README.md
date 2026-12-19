@@ -4,6 +4,18 @@ Toward a pro-human AI apocalypse. An Electron desktop editor with an ordinary fi
 
 Build, install and launch commands are defined in [the application guide](../../README.md).
 
+## Connect to a cloud
+
+Click the cloud in the left ribbon, or press **Ctrl+P** and choose **Connect to a cloud**. Sign in at the suggested server (`https://yhwhs.cloud`) or enter your own domain or HTTPS WebDAV folder URL. Saved profiles keep their existing addresses. Click **Add a cloud** to keep several accounts, servers or folders in the menu. Click the cloud name to browse the remote tree, preview text or images, or pick a subfolder. **Website** opens the account chooser at `/.dashboard/`.
+
+To edit offline, install the sync helper from [YHWH Cloud](https://github.com/new-human-shell/yhwh-cloud) with `make install-sync PREFIX="$HOME/.local"`. Put `~/.local/bin` on El’s PATH or set `YHWH_CLOUD_SYNC` to the helper’s absolute path. Browsing works without it.
+
+1. In the WebDAV view, open a directory and choose **Sync this folder**.
+2. Choose a local directory or accept a new one under `/mnt/horeb` when writable, otherwise `~/Horeb`. **Start sync** merges both sides, including existing local files. Start with an empty folder if you only want to bring files down.
+3. Click the local path in the cloud menu to open a regular El tab. The helper runs in the background while El is open. Edits and deletions sync both ways. **Pause** leaves local files usable. **Forget** disconnects the pairing and keeps both copies.
+
+Each saved entry has one local pairing. Use another entry for another folder. The registry lives in the El profile’s `clouds` file, one tab-separated line per account. The password goes to the helper through stdin. **Remember** uses the system keyring when available and allows automatic restart. Otherwise, sign in again after restarting El.
+
 ## Profile pictures
 
 Click the picture in the title bar or open **Settings → Profiles** to choose or restore the User and Root pictures. The Root picture appears when YHWH runs with operating-system administrator privileges. Benammon opens the same settings through **System Settings → Profile Pictures**. Both interfaces share picture changes when they use the same YHWH configuration directory. A different Unix login uses its own configuration.

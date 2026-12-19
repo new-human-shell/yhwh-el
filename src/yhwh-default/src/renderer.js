@@ -59,6 +59,7 @@ import { showWorkspaceDialog } from './preview-dialog.js';
 import { mountChat } from './chat.js';
 import { createMerch } from './merch.js';
 import { publicStoreUrl } from '../../lib/merch-sites.cjs';
+import { showClouds } from './clouds.js';
 import { createHouseSetup } from './house-setup.js';
 import { yhwhAddress } from '../../lib/mail-message.cjs';
 import { installInitial } from './initial.js';
@@ -3601,6 +3602,15 @@ for (const [id, name, action] of [
   if (!supported) continue;
   addCommand({ id, name, run: action });
   document.querySelector(`.ribbon [data-command="${id}"]`).hidden = false;
+}
+if (bridge.cloud) {
+  addCommand({ id: 'clouds', name: 'Connect to a cloud · WebDAV', run: () => showClouds({
+    modal, escape, humanSize, request: bridge.cloud,
+    pick: () => call('choose', 'directory', active().cwd, 'Choose a local folder'),
+    openLocal: async directory => { await newTab(directory); await openLs(); },
+    openWebsite: url => call('external', url),
+  }) });
+  document.querySelector('.ribbon [data-command="clouds"]').hidden = false;
 }
 if (bridge.ask) addCommand({ id: 'ask', name: 'Ask · Review proposed statements', run: () => {
   const tab = active();

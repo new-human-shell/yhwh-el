@@ -7,6 +7,7 @@ const ui = require('../../lib/text.cjs').text(require('../../../etc/default/text
 const { userDirectory } = require('./config.cjs');
 const createSession = require('./session.cjs');
 const { createMerchBrowser } = require('./merch-browser.cjs');
+const { createClouds } = require('./clouds.cjs');
 const { createHouseCredentials } = require('./house-credentials.cjs');
 const { createDb } = require('./db.cjs');
 const { createAsk } = require('./ask.cjs');
@@ -120,6 +121,9 @@ async function launch() {
     if (window && !window.isDestroyed()) window.webContents.send('screen-recording:status', message);
   });
   await session.start(process.argv, process.cwd());
+  const clouds = createClouds(profile, safeStorage);
+  handle('cloud', clouds.call);
+  app.once('will-quit', clouds.close);
   for (const operation of ['list', 'open', 'save', 'annotate', 'pdf', 'external', 'run', 'status', 'release']) {
     handle(`db:${operation}`, (tab, ...args) => {
       if (typeof tab !== 'string' || !/^[a-f0-9-]{36}$/i.test(tab)) throw new Error('Invalid debugger tab.');
