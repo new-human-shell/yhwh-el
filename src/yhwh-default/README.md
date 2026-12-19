@@ -352,23 +352,34 @@ controls every sender. [Inbox rules](../../doc/presence.md)
 
 ## Connect to a cloud
 
-Click the cloud on the left rail or use **Ctrl+P → Connect to a cloud**.
-Add a server such as `yhwhs.cloud` or an individual collection such as
-`https://yhwhs.cloud/dav/main/`. Add as many collections as you need.
-**Browse WebDAV** asks the system WebDAV client to open the remote folder.
-**Website** opens the server login. El keeps only addresses and local paths
-in the tab-separated `clouds` file beside its user settings.
+1. Click the cloud on the left rail or use **Ctrl+P → Connect to a cloud**.
+   Enter a server such as `yhwhs.cloud` or a collection such as
+   `https://yhwhs.cloud/dav/main/` and choose **Add cloud**.
+2. Choose **Browse WebDAV** and sign in. Open folders, read text and preview
+   images, PDFs and videos in El. Remote previews are read-only. **All clouds**
+   returns to your list of servers.
+3. To edit offline, open the remote folder and choose **Choose local folder**.
+   The picker starts at `/mnt/horeb` when present, otherwise at home. Select
+   a dedicated directory, review the two locations and choose **Start sync**.
+   El merges existing files in both directions. Use a separate local folder
+   for each collection.
+4. Open **Local files** to work in a normal tab. Saves go to disk immediately.
+   El checks for changes in the background while it runs, including when the
+   dialog and folder tab are closed. Reopen the cloud dialog for status or
+   choose **Sync now**. Offline changes sync after the connection returns.
 
-**Choose folder** starts at `/mnt/horeb` when present, otherwise at home.
-Choose a dedicated folder for each collection. YHWH Cloud opens Sync
-with the address filled in.
-Review the destination and sign in there to start syncing. All visible
-files in the folder participate. Keep YHWH Cloud running while you work in
-El. **Local files** opens a normal tab in that directory, even offline.
-El also lists folders already connected in YHWH Cloud. Removing an El
-shortcut leaves the app's sync relationship and your files intact.
+Sync includes visible files of all types in subfolders. El skips hidden
+paths and symbolic links. When both copies of a file change, El keeps the
+remote version alongside the local file under a name with `cloud conflict`
+in it. After the first sync, deletions travel in both directions. Local
+files removed by sync go to `.yhwh/trash`. El asks you to review batches
+of more than ten deletions.
 
-Install `yhwh-cloud-desktop` on your PATH, or set `YHWH_CLOUD_DESKTOP`
-to the full path of your executable AppImage. For side-by-side development,
-run `npm ci && make desktop` in the sibling `yhwh-cloud` checkout. El can
-launch that desktop source when no explicit executable is configured.
+Your WebDAV server must support authenticated HTTPS and strong ETags.
+Enter credentials in the sign-in form. El uses the system keyring when
+available. Without one, sign in again after restarting El. **Disconnect**
+stops sync and removes the saved sign-in, leaving both folders in place.
+**Forget shortcut** removes an address from the list.
+
+El also lists folders connected by [YHWH Cloud](https://github.com/new-human-shell/yhwh-cloud).
+Stop syncing a folder in that app before you start syncing it in El.

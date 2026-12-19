@@ -3607,12 +3607,9 @@ if (bridge.clouds) {
   $('[data-command="clouds"]').hidden = false;
   addCommand({ id: 'clouds', name: 'Connect to a cloud', run: () =>
     showClouds({ modal, request: (...args) => bridge.clouds(...args),
-      openFolder: async dir => {
-        try {
-          await newTab(dir);
-          await openLs();
-        } catch (error) { notice(error.message); }
-      },
+      readPreview: path => call('file:read', path, { previewMedia: true }),
+      openExternal: path => call('file:external', path),
+      openFolder: async dir => { await newTab(dir); await openLs(); },
     }) });
 }
 if (bridge.ask) addCommand({ id: 'ask', name: 'Ask · Review proposed statements', run: () => {

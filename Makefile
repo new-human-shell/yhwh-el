@@ -58,3 +58,9 @@ db:
 
 db-open: build
 	env -u YHWH_DATA_DIR YHWH_DESKTOP_FLAVOR=development ./bin/yhwh-el --desktop-launch
+
+# Keep the desktop DAV bridge and reconciler usable in a standalone clone.
+YHWH_CLOUD ?= ../yhwh-cloud
+.PHONY: cloud-sync
+cloud-sync:
+	cp "$(YHWH_CLOUD)/box/sync.mjs" "$(YHWH_CLOUD)/desktop/files.cjs" "$(YHWH_CLOUD)/desktop/dav.cjs" src/yhwh-default/app/cloud/

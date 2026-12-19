@@ -4,25 +4,17 @@ const path = require('node:path');
 const { randomUUID } = require('node:crypto');
 const { spawn } = require('node:child_process');
 
-// One account-visible WebDAV collection. Never put a password in a URL.
-function address(input) {
-  const raw = input.trim().replace(/^davs:\/\//i, 'https://');
-  const url = new URL(raw.includes('://') ? raw : 'https://' + raw);
-  if (url.protocol !== 'https:' || !url.host || url.username || url.password || url.hash || url.search)
-    throw new Error('Use an HTTPS WebDAV address without credentials or query parameters.');
-  if (url.pathname === '/') url.pathname = '/dav/';
-  if (!url.pathname.endsWith('/')) url.pathname += '/';
-  if (decodeURIComponent(url.pathname).split('/').some(name => name.startsWith('.') || /[\\\x00-\x1f]/.test(name)))
-    throw new Error('Use a visible WebDAV collection.');
-  return url.href;
-}
+const {address, descendant, createSync} = require('./cloud-sync.cjs');
 
 async function read(file) {
   try { return await fs.readFile(file, 'utf8'); }
   catch (error) { if (error.code !== 'ENOENT') throw error; return ''; }
 }
 
-function createClouds({ directory, root, shell, choose, home = os.homedir(), env = process.env, spawnApp = spawn }) {
+function createClouds({ directory, root, shell, choose, home = os.homedir(), env = process.env, spawnApp = spawn, storage, profile = directory, interval }) {
+  const service = createSync({directory:profile, storage, interval});
+  const choices = new Set();
+  const overlaps = (a,b) => a === b || a.startsWith(b + path.sep) || b.startsWith(a + path.sep);
   const registry = path.join(directory, 'clouds');
   const fallback = path.join(home, '.config/yhwh-cloud');
   const prefix = env.PREFIX?.replace(/^~(?=\/|$)/, () => home);
@@ -51,18 +43,24 @@ function createClouds({ directory, root, shell, choose, home = os.homedir(), env
     const folders = new Map((await desktopFile('boxes')).split('\n').map(row => row.split('\t')));
     for (const row of (await desktopFile('clouds')).split('\n').filter(Boolean)) {
       const [id, url] = row.split('\t');
-      if (!folders.has(id) || !url?.startsWith('https://')) continue;
-      const key = address(url);
+      if (!folders.has(id) || !url) continue;
+      let key;
+      try { key = address(url); } catch { continue; }
       if (!links.has(key)) links.set(key, []);
       links.get(key).push(folders.get(id));
     }
     const rows = [];
+    const paired = service.publicRows();
+    for (const pair of paired) {
+      if (!links.has(pair.url)) links.set(pair.url, []);
+    }
     for (const url of new Set([...savedEntries.keys(), ...links.keys()])) {
       const destinations = new Set(links.get(url) || []);
       if (savedEntries.get(url)) destinations.add(savedEntries.get(url));
+      for (const pair of paired) if (pair.url === url) destinations.add(pair.local);
       if (!destinations.size) destinations.add('');
       for (const local of destinations) {
-        rows.push({url, local, saved:savedEntries.get(url) === local, connected:links.get(url)?.includes(local) || false});
+        rows.push({url, local, ...paired.find(p => p.url === url && p.local === local), saved:savedEntries.get(url) === local, connected:links.get(url)?.includes(local) || false});
       }
     }
     return rows;
@@ -100,10 +98,39 @@ function createClouds({ directory, root, shell, choose, home = os.homedir(), env
     });
   }
 
-  return async function clouds(operation, input, folder) {
+  async function pick() {
+    const folder = await choose('/mnt/horeb');
+    if (!folder) return null;
+    const local = await fs.realpath(folder);
+    if (/[\x00-\x1f]/.test(local) || local === path.parse(local).root || local === home ||
+        overlaps(local, profile) || overlaps(local, directory) || !(await fs.stat(local)).isDirectory())
+      throw Error('Choose a dedicated local folder.');
+    choices.add(local);
+    return local;
+  }
+
+  async function clouds(operation, input, folder) {
+    await service.ready;
+    if (operation === 'pick') return pick();
     if (operation === 'list') return list();
     const url = address(input);
-    if (operation === 'save') {
+    if (['inspect','preview','leave'].includes(operation)) return service.browse(operation, url, folder || {});
+    if (operation === 'connect') {
+      const target = descendant(url, folder.path);
+      const local = folder.local;
+      const rows = await list();
+      if (!local || (!choices.has(local) && !rows.some(row => row.url === target && row.local === local)))
+        throw Error('Choose a local folder first.');
+      if (await fs.realpath(local) !== local || overlaps(local, profile) || overlaps(local, directory))
+        throw Error('Choose a dedicated local folder.');
+      if (rows.some(row => row.local && overlaps(local, row.local) && !(local === row.local && target === row.url)))
+        throw Error('This folder overlaps a folder assigned to another cloud.');
+      await service.connect(url, folder);
+      choices.delete(local);
+    } else if (operation === 'disconnect' || operation === 'confirmDeletes' ||
+        operation === 'sync' && service.find(url, folder)) {
+      await service.action(operation, url, folder);
+    } else if (operation === 'save') {
       const entries = await saved();
       if (!entries.has(url)) await remember(url,'');
     } else if (operation === 'forget') await remember(url,null);
@@ -128,7 +155,10 @@ function createClouds({ directory, root, shell, choose, home = os.homedir(), env
       await launch(entry.local, entry.connected ? undefined : url);
     } else throw new Error('Unknown cloud operation.');
     return list();
-  };
+  }
+  clouds.stop = service.stop;
+  clouds.ready = service.ready;
+  return clouds;
 }
 
 module.exports = {createClouds, address};

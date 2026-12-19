@@ -204,11 +204,14 @@ defaults to `etc/man:share/man`. Keep `prefix(7)`, `prefixes(7)`, and
 
 ## Clouds
 
-Keep the cloud action in the Files ribbon and the command palette. El
-stores WebDAV shortcuts in its user directory and opens ordinary local
-directories in new tabs. Read the Cloud desktop registry from the
-personal prefix, with the home config as fallback. Hand off sync setup
-through `yhwh-cloud-desktop --folder PATH --connect URL`. Leave account
-passwords with the WebDAV client and YHWH Cloud. Suggest /mnt/horeb
-without modifying an existing mount point. Test with `make test` and
+Keep the cloud action on the left rail and in the command palette. Browse
+WebDAV and preview remote files in El. Open paired directories as ordinary
+local tabs. Keep sync in the main process so closing a tab leaves it running.
+Use Electron safeStorage with a system keyring or keep passwords in memory
+for the session. Keep credentials out of shortcuts and the renderer's saved state.
+Read the Cloud desktop registry from the personal prefix with home config
+as fallback. Avoid overlapping sync roots. Offer /mnt/horeb without clearing it
+and verify the folder marker before propagating changes on removable drives.
+Edit shared sync and transfer code in the sibling yhwh-cloud checkout and run
+`make cloud-sync` here to refresh the standalone copy. Test with `make test` and
 `node src/tools/default/headless.cjs src/yhwh-default/test/clouds-ui.cjs`.

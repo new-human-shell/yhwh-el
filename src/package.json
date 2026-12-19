@@ -26,6 +26,7 @@
     "@inquirer/prompts": "^8.8.0",
     "@lezer/highlight": "^1.2.5",
     "@replit/codemirror-lang-nix": "^6.0.1",
+    "@xmldom/xmldom": "^0.9.12",
     "@xterm/addon-fit": "0.12.0-beta.336",
     "@xterm/addon-image": "0.10.0-beta.335",
     "@xterm/xterm": "6.1.0-beta.340",

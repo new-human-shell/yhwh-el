@@ -1,9 +1,17 @@
 #dialog:has(.clouds) { width: min(680px,94vw); }
-.clouds form div, .clouds article div { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
-.clouds input { flex: 1; min-width: 0; padding: .5rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
-.clouds article { margin: .9rem 0; padding: .85rem; border: 1px solid var(--line); border-radius: 8px; background: var(--sidebar); overflow-wrap: anywhere; }
-.clouds article strong { color: var(--green); }
-.clouds article code, .clouds small { color: var(--muted); display: block; margin: .35rem 0; line-height: 1.45; }
-.clouds article div { margin: .8rem 0 0; }
-.clouds [role=alert] { color: var(--danger); }
+#dialog:has(.cloud-preview) { width: min(1080px,94vw); }
+.clouds .cloud-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.clouds form input { flex: 1; min-width: 0; padding: .5rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
+.cloud-login label { display: grid; gap: .25rem; margin-bottom: .8rem; }
+.clouds article { margin: .9rem 0; padding: .85rem; border: 1px solid var(--line); border-radius: 8px; background: var(--sidebar); }
+.clouds strong { display: block; color: var(--green); margin-block: .5rem; }
+.clouds code, .clouds small { color: var(--muted); display: block; margin: .35rem 0; line-height: 1.45; }
+.clouds :is(strong, code, small, [role=alert]) { overflow-wrap: anywhere; }
+.clouds [role=alert], .clouds .cloud-error { color: var(--danger); }
+.clouds [role=status] { color: var(--muted); }
+.cloud-files { margin-top: .7rem; }
+.cloud-files button { display: flex; gap: .6rem; align-items: center; width: 100%; padding: .5rem; text-align: left; border-top: 1px solid var(--line); border-radius: 0; overflow-wrap: anywhere; }
+.cloud-files svg { width: 1.2rem; height: 1.2rem; flex: none; color: var(--purple); }
+.cloud-preview { height: 48vh; overflow: auto; }
+.clouds pre { margin: 0; padding: 1rem; font-size: .9rem; white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); user-select: text; }
 .ribbon [data-command=clouds] svg { width: 20px; height: 20px; vertical-align: middle; }

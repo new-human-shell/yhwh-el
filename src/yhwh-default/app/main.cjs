@@ -144,8 +144,8 @@ async function launch() {
       return ask[operation](...args);
     });
   }
-  handle('clouds', createClouds({
-    directory: userDirectory(), root: paths.root, shell,
+  const clouds = createClouds({
+    directory: userDirectory(), root: paths.root, shell, profile, storage: safeStorage,
     choose: async defaultPath => {
       const result = await dialog.showOpenDialog(window, {
         title: 'Keep a local copy of this cloud',
@@ -154,7 +154,10 @@ async function launch() {
       });
       return result.filePaths[0];
     },
-  }));
+  });
+  clouds.ready.catch(error => console.error('Cloud sync:', error.message));
+  app.on('will-quit', clouds.stop);
+  handle('clouds', clouds);
   handle('db:choose', async () => {
     const result = await dialog.showOpenDialog(window, { title: 'Open Root checkout', properties: ['openDirectory'] });
     return result.canceled ? null : result.filePaths[0];

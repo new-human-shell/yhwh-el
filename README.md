@@ -6,7 +6,7 @@ Install the default interfaces with `pip install yhwh`, or install this interfac
 
 Run `yhwh el [path]` or `yhwh-el [path]`. The [desktop guide](src/yhwh-default/README.md) covers editing, keyboard shortcuts, shell integration, and the app's inbox.
 
-Use [Connect to a cloud](src/yhwh-default/README.md#connect-to-a-cloud) on the left rail to browse multiple WebDAV servers or link each collection to a local folder. Keep [YHWH Cloud](https://github.com/new-human-shell/yhwh-cloud) running to sync those folders while you edit in El.
+Use [Connect to a cloud](src/yhwh-default/README.md#connect-to-a-cloud) on the left rail to sign in to WebDAV, preview remote files and link collections to local folders. Edit offline in ordinary tabs. El syncs those folders in the background while it runs.
 
 From a source checkout, run `make build`, then `make run`. `make install` installs a built copy and `make develop` links the checkout. Both support `PREFIX` and `DESTDIR`. Run `make uninstall` with the same prefix to remove the command and runtime. El provides the source and runtime directories to other interfaces through `yhwh-el --source-root` and `yhwh-el --runtime-root`.
 
