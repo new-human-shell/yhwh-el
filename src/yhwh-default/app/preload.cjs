@@ -7,6 +7,7 @@ contextBridge.exposeInMainWorld('yhwh', {
     if (!['list', 'open', 'save', 'annotate', 'pdf', 'external', 'run', 'status', 'choose', 'release'].includes(operation)) throw new Error('Unknown db operation.');
     return ipcRenderer.invoke(`db:${operation}`, ...args);
   },
+  clouds(operation, ...args) { return ipcRenderer.invoke('clouds', operation, ...args); },
   ask(operation, ...args) {
     if (!['peek', 'next', 'review'].includes(operation)) throw new Error('Unknown Ask operation.');
     return ipcRenderer.invoke(`ask:${operation}`, ...args);

@@ -201,3 +201,14 @@ completion files. Add `lib` to LD_LIBRARY_PATH and `lib/python` to
 PYTHONPATH. Project MANPATH from the relative entries in MANDIRS, which
 defaults to `etc/man:share/man`. Keep `prefix(7)`, `prefixes(7)`, and
 `rc(5)` aligned with the implementation.
+
+## Clouds
+
+Keep the cloud action in the Files ribbon and the command palette. El
+stores WebDAV shortcuts in its user directory and opens ordinary local
+directories in new tabs. Read the Cloud desktop registry from the
+personal prefix, with the home config as fallback. Hand off sync setup
+through `yhwh-cloud-desktop --folder PATH --connect URL`. Leave account
+passwords with the WebDAV client and YHWH Cloud. Suggest /mnt/horeb
+without modifying an existing mount point. Test with `make test` and
+`node src/tools/default/headless.cjs src/yhwh-default/test/clouds-ui.cjs`.

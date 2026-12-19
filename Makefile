@@ -26,7 +26,7 @@ test-ui: build
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/ui.cjs src/yhwh-default/test/window-close-ui.cjs src/yhwh-default/test/keys-ui.cjs src/yhwh-default/test/desktop-tabs-ui.cjs src/yhwh-default/test/initial-ui.cjs src/yhwh-default/test/big-shell-ui.cjs src/yhwh-default/test/workspace-command-ui.cjs
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/interface-history-ui.cjs src/yhwh-default/test/workspace-preview-ui.cjs src/yhwh-default/test/workspace-pager-ui.cjs src/yhwh-default/test/exodus-auth-ui.cjs
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/db-ui.cjs src/yhwh-default/test/db-website-ui.cjs
-	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/ask-ui.cjs
+	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/ask-ui.cjs src/yhwh-default/test/clouds-ui.cjs
 	$(NODE) src/tools/default/headless.cjs src/yhwh-default/test/man-mode-ui.cjs src/yhwh-default/test/environment-ui.cjs
 
 check: test test-ui

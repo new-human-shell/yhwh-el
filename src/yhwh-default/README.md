@@ -349,3 +349,26 @@ In **Inbox → ⚙ → Sender controls**, you can block `yhwh@thedynamiclinker.c
 Earlier mail stays in your Inbox. The block makes YHWH’s three fictional
 alternate-address replies eligible. **Settings → Presence → Inbox messages**
 controls every sender. [Inbox rules](../../doc/presence.md)
+
+## Connect to a cloud
+
+Click the cloud on the left rail or use **Ctrl+P → Connect to a cloud**.
+Add a server such as `yhwhs.cloud` or an individual collection such as
+`https://yhwhs.cloud/dav/main/`. Add as many collections as you need.
+**Browse WebDAV** asks the system WebDAV client to open the remote folder.
+**Website** opens the server login. El keeps only addresses and local paths
+in the tab-separated `clouds` file beside its user settings.
+
+**Choose folder** starts at `/mnt/horeb` when present, otherwise at home.
+Choose a dedicated folder for each collection. YHWH Cloud opens Sync
+with the address filled in.
+Review the destination and sign in there to start syncing. All visible
+files in the folder participate. Keep YHWH Cloud running while you work in
+El. **Local files** opens a normal tab in that directory, even offline.
+El also lists folders already connected in YHWH Cloud. Removing an El
+shortcut leaves the app's sync relationship and your files intact.
+
+Install `yhwh-cloud-desktop` on your PATH, or set `YHWH_CLOUD_DESKTOP`
+to the full path of your executable AppImage. For side-by-side development,
+run `npm ci && make desktop` in the sibling `yhwh-cloud` checkout. El can
+launch that desktop source when no explicit executable is configured.

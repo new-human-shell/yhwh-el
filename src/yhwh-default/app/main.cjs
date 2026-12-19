@@ -1,5 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, Menu, shell, clipboard, safeStorage } = require('electron');
-const { mkdirSync } = require('node:fs');
+const { existsSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const paths = require('../../lib/paths.cjs');
@@ -9,6 +9,7 @@ const createSession = require('./session.cjs');
 const { createMerchBrowser } = require('./merch-browser.cjs');
 const { createHouseCredentials } = require('./house-credentials.cjs');
 const { createDb } = require('./db.cjs');
+const { createClouds } = require('./clouds.cjs');
 const { createAsk } = require('./ask.cjs');
 const { installDbWebsiteGuests } = require('./db-website.cjs');
 const dbTabs = new Map();
@@ -143,6 +144,17 @@ async function launch() {
       return ask[operation](...args);
     });
   }
+  handle('clouds', createClouds({
+    directory: userDirectory(), root: paths.root, shell,
+    choose: async defaultPath => {
+      const result = await dialog.showOpenDialog(window, {
+        title: 'Keep a local copy of this cloud',
+        defaultPath: existsSync(defaultPath) ? defaultPath : app.getPath('home'),
+        properties: ['openDirectory', 'createDirectory'],
+      });
+      return result.filePaths[0];
+    },
+  }));
   handle('db:choose', async () => {
     const result = await dialog.showOpenDialog(window, { title: 'Open Root checkout', properties: ['openDirectory'] });
     return result.canceled ? null : result.filePaths[0];

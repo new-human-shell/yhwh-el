@@ -10,6 +10,7 @@ import { createEnvMode } from './env-mode.js';
 import createManualMode from './man-mode.js';
 import defaults from '../../../etc/default/defaults.json';
 import './workspace-modes.css';
+import { showClouds } from './clouds.js';
 import { showAsk } from './ask.js';
 import { cursorCharLeft, cursorCharRight, cursorLineDown, cursorLineUp } from '@codemirror/commands';
 import '@xterm/xterm/css/xterm.css';
@@ -3601,6 +3602,18 @@ for (const [id, name, action] of [
   if (!supported) continue;
   addCommand({ id, name, run: action });
   document.querySelector(`.ribbon [data-command="${id}"]`).hidden = false;
+}
+if (bridge.clouds) {
+  $('[data-command="clouds"]').hidden = false;
+  addCommand({ id: 'clouds', name: 'Connect to a cloud', run: () =>
+    showClouds({ modal, request: (...args) => bridge.clouds(...args),
+      openFolder: async dir => {
+        try {
+          await newTab(dir);
+          await openLs();
+        } catch (error) { notice(error.message); }
+      },
+    }) });
 }
 if (bridge.ask) addCommand({ id: 'ask', name: 'Ask · Review proposed statements', run: () => {
   const tab = active();

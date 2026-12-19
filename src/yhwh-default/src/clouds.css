@@ -1,0 +1,9 @@
+#dialog:has(.clouds) { width: min(680px,94vw); }
+.clouds form div, .clouds article div { display: flex; flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
+.clouds input { flex: 1; min-width: 0; padding: .5rem; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
+.clouds article { margin: .9rem 0; padding: .85rem; border: 1px solid var(--line); border-radius: 8px; background: var(--sidebar); overflow-wrap: anywhere; }
+.clouds article strong { color: var(--green); }
+.clouds article code, .clouds small { color: var(--muted); display: block; margin: .35rem 0; line-height: 1.45; }
+.clouds article div { margin: .8rem 0 0; }
+.clouds [role=alert] { color: var(--danger); }
+.ribbon [data-command=clouds] svg { width: 20px; height: 20px; vertical-align: middle; }
