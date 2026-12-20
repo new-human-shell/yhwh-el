@@ -52,7 +52,7 @@ body:not(.is-mobile) .titlebar-end > .personality { flex: none; }
 .developer-mode-glyphs > span { grid-area: 1 / 1; }
 .developer-mode input:checked + .developer-mode-glyphs .xp,
 .developer-mode input:not(:checked) + .developer-mode-glyphs .ix { visibility: hidden; }
-.brand { padding: 4px 8px; font-family: Phoenician, serif; font-size: .8125rem; letter-spacing: .18em; color: var(--muted); }
+.brand { display: grid; place-items: center; padding: 4px 8px; --shan-san-width: 36px; color: var(--muted); }
 .paleo { font-family: Phoenician, serif; font-size: 30px; letter-spacing: 4px; color: var(--gold); direction: rtl; display: inline-block; }
 .window-title { flex: 1; min-width: 0; font-size: .875rem; block-size: 1.5em; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .personality { display: flex; gap: 9px; align-items: center; min-width: 0; color: var(--muted); font-size: .875rem; white-space: nowrap; }

@@ -10,10 +10,9 @@ written. Keep terminal tools on the caller's streams.
 
 ## Desktop branding
 
-Use the Paleo-Hebrew `𐤉𐤄` mark for the desktop launcher and Electron
-window icon, and `𐤉𐤄𐤅𐤄` for the title bar. Edit the launcher artwork in
-`share/yhwh/assets/icon.svg` and run `node src/tools/icons.cjs` to export
-the desktop variants. Keep the title bar's About action and layout.
+Use the original hand-lettered 山三 for both desktop launchers, the Electron
+window icon and the centered About button. Edit `share/yhwh/assets/shan-san.svg`
+and run `node src/tools/icons.cjs` to export the desktop variants.
 
 Use `YHWH` for the installed launcher and `YHWH Development` for the
 checkout launcher so Cinnamon can display each name directly.

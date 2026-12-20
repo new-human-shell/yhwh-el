@@ -119,7 +119,7 @@ module.exports = async function checkLevels(page, screenshot, openedLinks) {
   assert.equal(await slider.evaluate(input => input.labels[0].textContent), 'YHWH level');
   assert.equal(await levelButton.textContent(), '𐤉');
   assert.equal(await slider.isVisible(), false);
-  assert.equal(await page.locator('.titlebar .shan-san-mark').count(), 0);
+  assert.equal(await brand.locator('.shan-san-mark').isVisible(), true);
   assert.deepEqual(await layout(), originalLayout);
   assert.equal(await page.evaluate(() => window.YHWH.commands.has('circus')), false);
   assert.equal(await page.evaluate(() => window.YHWH.commands.has('chat')), false);
